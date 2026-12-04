@@ -1,0 +1,283 @@
+/* The Consultancy Website's styles (DEC-390), ported from the Founder's approved round 5 mock-ups
+   (project/design/dec385-mockups/site.css on the design branch): white base, the ember glow, Manrope, one filled
+   ember button per view, the charcoal footer. Colours are tokens below; components use the tokens, never raw colours. */
+:root {
+  --charcoal: #1c1f24; --white: #fff; --red-text: #c62f2c;
+  --ember-50: #fff1ea; --ember-100: #ffe4d6; --ember-700: #c43d0f; --ember-800: #a0330c;
+  --grey-50: #f6f7f8; --grey-100: #eceef0; --grey-200: #dcdfe3; --grey-300: #c3c7cd; --grey-400: #9aa0a8; --grey-500: #737a84; --grey-650: #4a5059; --grey-700: #3b4048;
+  --success: #237347;
+  --primary: var(--ember-700); --primary-gradient: linear-gradient(90deg, #cf4519, var(--red-text));
+  --site-text: var(--grey-650); --band: var(--grey-50); --rule: var(--grey-200);
+  --glow: radial-gradient(ellipse 50% 60% at 50% 0%, rgb(255 109 55 / 0.16), transparent 70%);
+  /* DEC-400: the heading face and weight as custom properties, so the face changes in one place (with its font file and
+     the lockup's motto, measured per face and logo file (below, at .lockup). Caveat is for the one quotation on Home only. */
+  --font-display: var(--font-schibsted), var(--font-manrope), sans-serif; --head-w: 800;
+  --hand: var(--font-caveat), "Segoe Print", cursive;
+  /* Ember and its eyebrow tint on the dark plates (7.11:1 and 9.33:1 on charcoal). */
+  --ember-on-dark: #ff8a5c; --eyebrow-on-dark: #ffb08f;
+  /* The sticky header: full height at the top of the page, compact once scrolled. Menus measure from --header-now. */
+  --header-height: 4.5rem; --header-height-scrolled: 3.5rem; --header-now: var(--header-height);
+}
+html.scrolled { --header-now: var(--header-height-scrolled); }
+* { box-sizing: border-box; }
+/* The sticky header covers the top of the window: in-page links and focus land below it (WCAG 2.4.11). */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 4.5rem; }
+body { margin: 0; font-family: var(--font-manrope), "Segoe UI", Arial, sans-serif; color: var(--charcoal); background: var(--charcoal); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+body.menu-open { overflow: hidden; }
+.page { background: var(--white); position: relative; overflow: clip; }
+.glow { position: absolute; top: 0; left: 50%; width: 90rem; max-width: 200vw; height: 36rem; transform: translateX(-50%); background: var(--glow); pointer-events: none; }
+.wrap { max-width: 70rem; margin: 0 auto; padding: 0 1rem; }
+@media (min-width: 640px) { .wrap { padding: 0 1.5rem; } }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ember-700); outline-offset: 2px; }
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: 0.75rem 1rem; background: var(--charcoal); color: var(--white); border-radius: 0.5rem; font-weight: 600; }
+.skip:focus { top: 1rem; }
+.link { color: var(--charcoal); text-decoration: underline; text-decoration-color: var(--grey-400); text-underline-offset: 3px; font-weight: 600; }
+.link:hover { color: var(--ember-700); text-decoration-color: currentColor; }
+/* On a phone every link is a 44px target, the text itself unchanged. */
+@media (max-width: 499px) { main a.link { display: inline-flex; min-height: 2.75rem; align-items: center; } }
+h1, h2, h3 { margin: 0; letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; font-family: var(--font-display); }
+h1 { font-size: 2.5rem; font-weight: var(--head-w); line-height: 1.05; }
+@media (min-width: 640px) { h1 { font-size: 3rem; } }
+@media (min-width: 1024px) { h1 { font-size: 3.5rem; } }
+h2 { font-size: 1.75rem; font-weight: var(--head-w); }
+@media (min-width: 640px) { h2 { font-size: 2.25rem; } }
+h3 { font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+p { margin: 0; }
+.eyebrow { font-size: 0.875rem; font-weight: 700; color: var(--ember-700); }
+.lede { font-size: 1.125rem; line-height: 1.6; color: var(--site-text); }
+.muted { color: var(--site-text); }
+.small { font-size: 0.875rem; }
+/* Words kept on one line ("30-minute" in the Book buttons, so a wrapped label never breaks at its hyphen). */
+.nowrap { white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Buttons (DEC-400): the primary is solid ember, the ember gradient under the pointer and on keyboard focus; the outline
+   button brightens under the pointer: an ember border on light, a white border with a faint white fill on dark.
+   .big is the larger size the Founder asked for (DEC-394). */
+.btn { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 1.25rem; border-radius: 0.5rem; font-size: 0.9375rem; font-weight: 600; text-decoration: none; max-width: 100%; text-align: center; font-family: inherit; cursor: pointer; }
+.btn.primary { background: var(--primary); color: var(--white); border: 0; }
+.btn.primary:hover, .btn.primary:focus-visible { background-image: var(--primary-gradient); }
+.btn.primary[data-forward]::after { content: "→"; }
+.btn.secondary { border: 1px solid var(--grey-500); color: var(--charcoal); background: transparent; }
+.btn.secondary:hover { border-color: var(--ember-700); }
+.btn.on-dark { border-color: var(--grey-400); color: var(--white); }
+.btn.secondary.on-dark:hover { border-color: var(--white); background: rgb(255 255 255 / 0.1); }
+.btn.big { min-height: 3.25rem; padding: 0 1.75rem; font-size: 1.0625rem; border-radius: 0.625rem; }
+/* DEC-403 C1, site-wide: on a phone every large primary button ("Book a free 30-minute consultation") keeps its size,
+   takes the column's width and lets its label wrap onto two balanced, centred lines; it never shrinks to fit. */
+@media (max-width: 639px) { .btn.big.primary { width: 100%; padding-block: 0.625rem; text-wrap: balance; line-height: 1.3; } }
+/* Labels typed in sentence case and shown in capitals, so screen readers do not spell them out. */
+.label-caps { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.8125rem; font-weight: 700; }
+/* Focus rings: ember on light (5.22:1 on white), white on the dark plates and the chrome (16.5:1 on charcoal). */
+.dark :focus-visible, .topbar :focus-visible, footer.site :focus-visible { outline-color: var(--white); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+/* The header (DEC-400): sticky and dark charcoal on every page, full height at the top and compact once the page has
+   scrolled (html.scrolled, set for every reader); only the change's transition is motion. The ember reading line runs
+   along its bottom edge once scrolled: it grows with the page, or is a full still line for reduced motion. */
+.topbar { position: sticky; top: 0; z-index: 20; background: var(--charcoal); color: var(--white); }
+html.scrolled .topbar { box-shadow: 0 12px 32px -14px rgb(28 31 36 / 0.55); }
+/* The header keeps its full height in the page when it turns compact: the bar shrinks to 56px and the header slides
+   16px up behind the top edge (its padding takes the difference), so nothing below it moves. A section reached from a
+   contents link therefore stays where the jump put it, 72px from the top (BUG-295; the shift also caused BUG-294). */
+html.scrolled .topbar { top: calc(var(--header-height-scrolled) - var(--header-height)); padding-top: calc(var(--header-height) - var(--header-height-scrolled)); }
+.topbar .wrap { min-height: var(--header-now); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.topbar .logo { display: flex; align-items: center; min-height: 2.75rem; flex: none; }
+.topbar .logo img { height: 1.75rem; width: auto; display: block; }
+html.scrolled .topbar .logo img { height: 1.5rem; }
+.topbar nav.main { display: none; align-items: center; gap: 1.75rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
+.topbar nav.main > a, .topbar nav.main > button { text-decoration: none; color: var(--white); min-height: 2.75rem; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.topbar nav.main > a:hover, .topbar nav.main > button:hover, .topbar nav.main > [aria-current] { color: var(--ember-on-dark); }
+.topbar nav.main > [aria-current] { font-weight: 700; }
+.topbar nav.main > button[aria-expanded="true"] { color: var(--ember-on-dark); }
+.topbar nav.main .chev { margin-left: 0.25rem; color: var(--grey-400); width: 0.75rem; height: 0.75rem; transition: transform 0.15s; }
+.topbar nav.main button[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.topbar .right { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.topbar .menu { flex: none; width: 2.75rem; min-width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 0; background: transparent; display: inline-grid; place-items: center; cursor: pointer; color: var(--white); }
+.topbar .menu svg { width: 1.25rem; height: 1.25rem; }
+/* The header's Book button, orange or (on /book/) outlined: the same size either way. */
+/* The header's Book button: the long label from 1024px, the short one below (DEC-403 C1/F12). */
+.topbar .right .btn .label-long { display: none; }
+@media (min-width: 1024px) { .topbar .right .btn .label-long { display: inline; } .topbar .right .btn .label-short { display: none; } }
+/* BUG-297: under 380px (the short label needs 364px of window) the button says "Book" (the rest is for screen readers only), so the menu button fits. */
+@media (max-width: 379px) { .topbar .right .btn .label-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 639px) { .topbar .right .btn { font-size: 0.8125rem; padding: 0 0.75rem; white-space: nowrap; } }
+@media (min-width: 640px) { html.scrolled .topbar .right .btn { padding: 0 1rem; font-size: 0.875rem; } }
+@media (min-width: 1024px) { .topbar nav.main { display: flex; } .topbar .menu { display: none; } }
+.topbar .rail { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--primary-gradient); transform-origin: left; transform: scaleX(var(--p, 0)); display: none; pointer-events: none; }
+html.scrolled .topbar .rail { display: block; }
+@media (prefers-reduced-motion: reduce) { .topbar .rail { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .topbar { transition: box-shadow 0.25s ease, top 0.25s ease, padding-top 0.25s ease; }
+  .topbar .wrap { transition: min-height 0.25s ease; }
+  .topbar .logo img { transition: height 0.25s ease; }
+}
+/* The menus are white panels inside the dark header: their focus rings are ember again. */
+.topbar .mega :focus-visible, .topbar .sheet-menu :focus-visible { outline-color: var(--ember-700); }
+
+/* The Services mega menu: four equal columns (DEC-390 item 4), a 2×2 grid between 1024 and 1279 */
+/* The menu sits inside the main navigation (for the Tab order) but takes none of its text settings. */
+.mega { font-size: 1rem; font-weight: 400; white-space: normal; color: var(--charcoal); position: absolute; left: 0; right: 0; top: 100%; background: var(--white); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); box-shadow: 0 24px 48px -24px rgb(28 31 36 / 0.3); z-index: 3; }
+.mega[hidden] { display: none; }
+/* BUG-298 guard: a window shorter than the menu scrolls the menu, not the page, so its last row is always reachable. */
+.mega { max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 1023px) { .mega { display: none; } }
+.mega .wrap { display: block; min-height: 0; padding-top: 1.5rem; padding-bottom: 1.25rem; }
+.mega-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; }
+@media (min-width: 1024px) and (max-width: 1279px) { .mega-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem; } }
+.mega-cat { display: block; margin: 0 0 0.5rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember-700); text-decoration: none; }
+.mega-cat:hover { text-decoration: underline; }
+.mega-col { min-width: 0; }
+.mega-col ul { list-style: none; margin: 0; padding: 0; }
+.mega-col li a { display: grid; gap: 0.125rem; padding: 0.5rem; margin: 0 -0.5rem; border-radius: 0.5rem; text-decoration: none; color: var(--charcoal); }
+.mega-col li a:hover { background: var(--grey-50); }
+.mega-col li a b { font-size: 0.875rem; font-weight: 700; }
+.mega-col li a span { font-size: 0.75rem; color: var(--site-text); line-height: 1.35; }
+.mega-foot { display: flex; gap: 1.5rem; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: 0.875rem; }
+/* BUG-298 (the Designer's pick): in the 2×2 grid two rows hold a five-offering column, so the spacing tightens there
+   (about 640px tall, inside a 1024×768 window); the links stay 47px, over the 44px target. From 1280px nothing changes. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .mega .wrap { padding-bottom: 1rem; }
+  .mega-cat { margin-bottom: 0.375rem; }
+  .mega-col li a { padding: 0.25rem 0.5rem; }
+}
+
+/* The phone menu: a full-width sheet under the header that scrolls on its own */
+.sheet-menu { position: absolute; left: 0; right: 0; top: 100%; max-height: calc(100dvh - var(--header-now)); color: var(--charcoal); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0.25rem; padding: 0.5rem; border: 1px solid var(--rule); border-radius: 0 0 0.75rem 0.75rem; background: var(--white); box-shadow: 0 16px 48px -20px rgb(28 31 36 / 0.35); z-index: 3; }
+.sheet-menu[hidden], .sheet-menu.no-script:not(:target) { display: none; }
+@media (min-width: 1024px) { .sheet-menu { display: none; } }
+.sheet-menu a { display: flex; min-height: 2.75rem; align-items: center; padding: 0 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+.sheet-menu a[aria-current] { color: var(--ember-700); font-weight: 700; }
+.sheet-menu details summary { list-style: none; display: flex; min-height: 2.75rem; align-items: center; justify-content: space-between; padding: 0 0.75rem; font-size: 0.875rem; font-weight: 700; cursor: pointer; border-radius: 0.5rem; }
+.sheet-menu details summary::-webkit-details-marker { display: none; }
+.sheet-menu details summary svg { width: 0.75rem; height: 0.75rem; color: var(--grey-500); transition: transform 0.15s; }
+.sheet-menu details[open] summary svg { transform: rotate(180deg); }
+.sheet-menu .group { margin: 0; padding: 0.625rem 0.75rem 0.125rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember-700); }
+.sheet-menu details ul { list-style: none; margin: 0; padding: 0; }
+.sheet-menu details a { padding-left: 1.25rem; }
+.sheet-menu details a.all { font-weight: 700; padding-left: 0.75rem; margin-top: 0.25rem; border-top: 1px solid var(--rule); border-radius: 0; }
+
+/* Sections */
+main { display: block; }
+section.band { padding: 3rem 0; }
+@media (min-width: 1024px) { section.band { padding: 4rem 0; } }
+section.band.grey { background: var(--band); }
+section.band.dark { background: var(--charcoal); color: var(--white); }
+section.band.dark .muted, section.band.dark .lede { color: var(--grey-300); }
+section[id] { scroll-margin-top: 1rem; }
+.band-head { display: grid; gap: 0.75rem; max-width: 42rem; margin-bottom: 2rem; }
+.band-head .lede + .lede { margin-top: -0.25rem; }
+
+/* Heroes */
+.hero { position: relative; display: grid; gap: 2.5rem; padding-top: 2rem; padding-bottom: 3.5rem; align-items: start; }
+@media (min-width: 1024px) { .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 4rem; padding-top: 3.5rem; padding-bottom: 5rem; } }
+.hero .copy { display: grid; gap: 1.5rem; max-width: 36rem; }
+.hero .copy .lede + .lede { margin-top: -0.5rem; }
+.hero .note { font-size: 0.875rem; font-weight: 500; color: var(--site-text); }
+.hero h1 .line { display: block; }
+.hero .visual { position: relative; min-width: 0; }
+.hero .visual img, .hero .visual svg { display: block; width: 100%; height: auto; }
+@media (max-width: 1023px) { .hero .visual { max-width: 36rem; margin-top: 0.5rem; } }
+.hero.aside { align-items: start; }
+@media (min-width: 1024px) { .hero.aside { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .hero.area-visual { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); align-items: center; } }
+.hero.area h1 { font-size: clamp(2.25rem, 4vw, 3rem); }
+.hero.area .copy { max-width: 40rem; }
+
+/* Cards, steps and focus */
+.cards { display: grid; gap: 1rem; }
+.cards > *, .focus > *, .steps > * { min-width: 0; }
+@media (min-width: 768px) { .cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card { display: grid; gap: 0.625rem; align-content: start; padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.75rem; background: var(--white); }
+.card .n { font-size: 0.75rem; font-weight: 700; color: var(--ember-700); letter-spacing: 0.06em; }
+.card ul { margin: 0; padding-left: 1.1rem; color: var(--site-text); display: grid; gap: 0.375rem; font-size: 0.9375rem; }
+.focus { display: grid; gap: 1rem; }
+@media (min-width: 768px) { .focus { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.steps { display: grid; gap: 1rem; counter-reset: s; }
+@media (min-width: 768px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.step { counter-increment: s; display: grid; gap: 0.5rem; align-content: start; padding: 1.25rem; border: 1px solid var(--rule); border-radius: 0.75rem; background: var(--white); }
+.step::before { content: counter(s, decimal-leading-zero); font-size: 0.75rem; font-weight: 700; color: var(--ember-700); }
+.step h3 { font-size: 1rem; }
+.step p { font-size: 0.9375rem; color: var(--site-text); }
+.split { display: grid; gap: 2rem; align-items: start; }
+@media (min-width: 1024px) { .split { grid-template-columns: 1fr 1fr; gap: 4rem; } }
+.split .copy { display: grid; gap: 1rem; max-width: 32rem; align-content: start; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.875rem; border-radius: 9999px; border: 1px solid var(--grey-300); font-size: 0.8125rem; font-weight: 600; color: var(--charcoal); text-decoration: none; background: var(--white); }
+a.chip:hover { border-color: var(--charcoal); }
+.chip.on { background: var(--charcoal); color: var(--white); border-color: var(--charcoal); }
+.chip.static { background: var(--grey-50); }
+@media (max-width: 499px) { main a.chip { min-height: 2.75rem; } }
+
+/* The close */
+.close { text-align: center; display: grid; gap: 1.25rem; justify-items: center; padding-block: 4rem; }
+.close h2 { font-size: 2.25rem; }
+@media (min-width: 640px) { .close h2 { font-size: 2.75rem; } }
+.close .lede { color: var(--grey-300); max-width: 44rem; }
+.close .lede.strong { font-weight: 700; color: var(--white); }
+.close .actions { justify-content: center; }
+.close .small { color: var(--grey-400); }
+
+/* The brand lockup (the Founder's drawing, motto-reference-founder-2026-12-03.png): the motto at regular weight under
+   the wordmark, its capitals a third of the wordmark's x-height (0.163 logo heights), starting under the "n" (ink at
+   1.920 logo heights) and ending with the final full stop's ink on the "a"'s right edge (3.709), its baseline 1.109
+   logo heights below the logo's top, beside the g's descender. The numbers per face come from the font's own metrics
+   (cap height, ink edges, ascent and descent) and are checked on the rendered pixels; measure again if the face or the
+   logo file changes. --motto-indent puts the first letter's ink at 1.920, --motto-lift sets the baseline. Schibsted
+   Grotesk Regular is used (the closer match to the drawing); for Manrope Regular the set is 0.222, 0.00516, 1.9027 and
+   -0.0809. */
+.lockup {
+  --logo-h: 3rem; display: grid; justify-items: start; gap: 0; width: max-content; max-width: 100%;
+  --motto-face: var(--font-schibsted), sans-serif; --motto-k: 0.2318; --motto-track: 0.00228; --motto-indent: 1.9128; --motto-lift: -0.0849;
+}
+.lockup img { display: block; height: var(--logo-h); width: auto; }
+.lockup .tagline { margin: calc(var(--logo-h) * var(--motto-lift)) 0 0; padding-left: calc(var(--logo-h) * var(--motto-indent)); font: 400 calc(var(--logo-h) * var(--motto-k)) / 1 var(--motto-face); letter-spacing: calc(var(--logo-h) * var(--motto-track)); color: var(--charcoal); white-space: nowrap; }
+.lockup .dot { color: var(--primary); }
+.lockup.on-dark .tagline { color: var(--white); }
+.lockup.on-dark .dot { color: var(--ember-on-dark); }
+
+/* The footer (DEC-400): the header's solid charcoal under a hairline; three aligned groups of links. */
+footer.site { background: var(--charcoal); color: var(--grey-300); border-top: 1px solid rgb(255 255 255 / 0.16); }
+footer.site .wrap { padding: 3rem 1rem 1.5rem; display: grid; gap: 2rem; }
+@media (min-width: 640px) { footer.site .wrap { padding: 3.5rem 1.5rem 1.5rem; } }
+footer.site .foot-top { display: grid; gap: 2.5rem; align-items: start; }
+@media (min-width: 1024px) { footer.site .foot-top { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 3rem; } }
+footer.site .foot-groups { display: grid; gap: 1.5rem; }
+@media (min-width: 640px) { footer.site .foot-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+footer.site .grp h2 { margin: 0 0 0.25rem; font: 700 0.75rem / 1.25 var(--font-manrope), sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--grey-400); }
+footer.site .grp ul { list-style: none; margin: 0; padding: 0; }
+footer.site .grp a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.875rem; color: var(--grey-300); text-decoration: none; }
+footer.site .grp a:hover { color: var(--white); text-decoration: underline; }
+footer.site .legal { border-top: 1px solid rgb(255 255 255 / 0.12); padding-top: 1.25rem; font-size: 0.75rem; color: var(--grey-400); }
+footer.site .legal-note { margin-top: -1.25rem; font-size: 0.75rem; color: var(--grey-400); }
+
+/* Placeholders the Founder replaces (never invented content) */
+.placeholder { display: grid; place-items: center; text-align: center; gap: 0.5rem; padding: 2rem 1.25rem; border: 2px dashed var(--grey-400); border-radius: 0.75rem; background: var(--grey-50); color: var(--grey-650); font-size: 0.9375rem; }
+
+/* Text pages: the legal pages and long text */
+.prose { display: grid; gap: 1rem; max-width: 46rem; color: var(--grey-700); font-size: 1rem; line-height: 1.65; }
+.prose h2 { font-size: 1.5rem; color: var(--charcoal); margin-top: 1rem; }
+.prose h3 { font-size: 1.125rem; color: var(--charcoal); margin-top: 0.5rem; }
+.prose ul, .prose ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.375rem; }
+.prose table { border-collapse: collapse; width: 100%; font-size: 0.875rem; display: block; overflow-x: auto; }
+.prose th, .prose td { border: 1px solid var(--rule); padding: 0.5rem 0.625rem; text-align: left; vertical-align: top; }
+.prose th { background: var(--grey-50); color: var(--charcoal); }
+.draft-marker { display: inline-flex; align-items: center; gap: 0.5rem; width: fit-content; padding: 0.375rem 0.75rem; border-radius: 9999px; background: #fff6e0; border: 1px solid #f0c96b; color: #7a4e00; font-size: 0.8125rem; font-weight: 700; }
+.text-page { padding-top: 2rem; padding-bottom: 4rem; display: grid; gap: 1.5rem; }
+@media (min-width: 1024px) { .text-page { padding-top: 3.5rem; } }
+.text-page h1 { font-size: clamp(2.25rem, 4vw, 3rem); }
+.h3-size { font-size: 1.125rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+/* In running text a link stays inline (WCAG 2.2 exempts links in a sentence from the target size); table words never
+   break mid-word: a wide table scrolls inside itself instead. */
+@media (max-width: 499px) { main .prose a.link, main p a.link { display: inline; min-height: 0; } }
+.prose th, .prose td { overflow-wrap: normal; word-break: normal; min-width: 8rem; }
+/* On a phone a table is one card per row, each value under its column's heading (BUG-291). */
+@media (max-width: 499px) {
+  .prose table, .prose tbody, .prose tr, .prose td { display: block; width: auto; }
+  .prose table { overflow: visible; }
+  .prose thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .prose tbody { display: grid; gap: 0.75rem; }
+  .prose tr { border: 1px solid var(--rule); border-radius: 0.5rem; padding: 0.375rem 0; }
+  .prose td { border: 0; min-width: 0; padding: 0.375rem 0.75rem; overflow-wrap: anywhere; }
+  .prose td::before { content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 700; color: var(--charcoal); }
+}

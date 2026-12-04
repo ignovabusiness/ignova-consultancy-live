@@ -1,0 +1,22 @@
+#!/bin/sh
+# Refuses any push towards production (DEC-404, DEC-406): to the Founder's live repository, or to a branch named
+# "live" anywhere. The team has no key to the live repository in any case (the hard block); this hook stops the
+# mistake before it reaches GitHub. Switched on by `npm install` (scripts/install-hooks.mjs). Never bypass it.
+# Git gives: $1 the remote's name, $2 its address; on stdin, one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+url="$2"
+case "$url" in
+  *ignova-consultancy-live*)
+    echo "Push refused: $url is the Founder's live repository. Only the Founder releases, with the Release workflow."
+    exit 1
+    ;;
+esac
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/live|refs/heads/live/*)
+      echo "Push refused: $remote_ref. Production is released only by the Founder, from the live repository."
+      status=1
+      ;;
+  esac
+done
+exit $status

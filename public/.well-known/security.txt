@@ -1,0 +1,4 @@
+Contact: mailto:security@ignova.co.uk
+Expires: 2027-12-01T00:00:00.000Z
+Policy: https://ignova.co.uk/security/
+Preferred-Languages: en

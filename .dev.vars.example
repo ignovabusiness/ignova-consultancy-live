@@ -1,0 +1,5 @@
+# Local settings for the editor's sign-in helper (Cloudflare Pages Functions read .dev.vars). Copy to .dev.vars, which
+# git ignores, and fill in. In production these are Pages settings: the client secret as an encrypted secret.
+GITHUB_CLIENT_ID=Iv23-placeholder
+GITHUB_CLIENT_SECRET=placeholder-never-commit-the-real-secret
+SITE_ORIGIN=http://localhost:8788

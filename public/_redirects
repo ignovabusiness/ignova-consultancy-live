@@ -1,0 +1,17 @@
+# Moved addresses for Cloudflare Pages (DEC-403, C6): permanent (301) redirects, read in order, the first match wins.
+# scripts/serve.mjs applies the same file on the local server; scripts/redirects.test.mjs and e2e/redirects.spec.ts
+# check it. A browser keeps a link's #section through a redirect, and the new pages keep the old section ids (the one
+# renamed section, #returns, still answers on Employee Lifecycle Management). Nothing on the site links to an old address.
+
+# The specialism's page: Joiners, movers, leavers became Employee Lifecycle Management.
+/services/joiners-movers-leavers/ /services/employee-lifecycle-management/ 301
+/services/joiners-movers-leavers /services/employee-lifecycle-management/ 301
+# IT strategy and leadership became Leadership and Management.
+/services/it-strategy-and-leadership/ /services/leadership-and-management/ 301
+/services/it-strategy-and-leadership /services/leadership-and-management/ 301
+
+# The matching Insights categories, with anything under them.
+/insights/category/joiners-movers-leavers /insights/category/employee-lifecycle-management/ 301
+/insights/category/joiners-movers-leavers/* /insights/category/employee-lifecycle-management/:splat 301
+/insights/category/it-strategy-and-leadership /insights/category/leadership-and-management/ 301
+/insights/category/it-strategy-and-leadership/* /insights/category/leadership-and-management/:splat 301

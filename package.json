@@ -1,0 +1,45 @@
+{
+  "name": "ignova-consultancy-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Ignova Consultancy Website (DEC-387 to DEC-390): a static site with Ignova Insights edited in Decap CMS. Stands alone: build it with `npm ci && npm run build` inside this folder.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev --port 3960",
+    "build": "node scripts/check-launch.mjs && next build && node scripts/copy-admin.mjs && node scripts/write-version.mjs",
+    "serve": "node scripts/serve.mjs",
+    "lint": "node scripts/check-separation.mjs && eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "secret-check": "secretlint --maskSecrets \"**/*\"",
+    "prepare": "node scripts/install-hooks.mjs"
+  },
+  "dependencies": {
+    "decap-cms": "3.18.0",
+    "marked": "16.4.1",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@secretlint/node": "^13.1.0",
+    "@secretlint/secretlint-rule-pattern": "^13.1.0",
+    "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "secretlint": "^13.1.0",
+    "typescript": "^5",
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "trim": "0.0.3"
+  }
+}

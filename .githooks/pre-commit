@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuses the commit if any staged file contains a secret (secretlint, with the rules in .secretlintrc.json), in the
+# website's own repository (DEC-404). Switched on by `npm install` (scripts/install-hooks.mjs). Never bypass it.
+git diff --cached --name-only --diff-filter=ACMR -z \
+  | xargs -0 -r npx --no-install secretlint --maskSecrets
+status=$?
+if [ $status -ne 0 ]; then
+  echo ""
+  echo "Commit refused: the secret check found a possible secret (above)."
+  echo "Remove it from the file, then commit again."
+  exit 1
+fi

@@ -1,0 +1,89 @@
+/* Ignova Insights (DEC-390; DEC-402 batch 3, design ff533423): the search and the category chips in the hero's panel,
+   the article cards, the empty state, the breadcrumb, the byline, the author card and the article's own picture. The
+   hero, the panel, the plates, the reading band and grid and the prose are shared (app/plates.css, app/pages.css). */
+
+/* The search form in the dark hero panel: the field and a secondary button, both 44px. */
+.hero-panel .search { display: flex; gap: 0.5rem; }
+.hero-panel .search input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 0.5rem; font: inherit; font-size: 0.9375rem; color: var(--charcoal); background: var(--white); }
+.hero-panel .search input:focus-visible { outline: 2px solid var(--ember-on-dark); outline-offset: 2px; }
+.hero-panel .search .btn { min-height: 2.75rem; padding: 0 1rem; }
+
+/* The category chips: pill links on the dark panel (a category is a page), the current one filled. */
+.cat-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hero-panel .cat-chips .chip { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid rgb(255 255 255 / 0.35); background: transparent; color: var(--white); }
+.hero-panel .cat-chips .chip:hover { border-color: var(--white); }
+.hero-panel .cat-chips .chip.on { background: var(--white); color: var(--charcoal); border-color: var(--white); }
+
+/* The list: the featured card, then the grid; one column on a phone, three from 768px. */
+.insights-list { display: grid; gap: 2rem; }
+.featured-wrap { display: grid; gap: 1rem; }
+.art-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; }
+@media (min-width: 768px) { .art-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.art-grid > li { display: grid; min-width: 0; }
+.feed { margin: 0; }
+
+/* An article card: text only unless the article has a picture of its own; the site's one rounded corner; the whole card
+   is the title link's target, and the title stays the one link in the reading order. */
+.art-card { position: relative; display: grid; gap: 0.875rem; align-content: start; padding: 1.25rem; background: var(--white); border: 1px solid var(--rule); border-radius: 0 1.25rem 0 0; min-width: 0; }
+.art-card:hover { border-color: var(--grey-400); }
+.art-img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 627; object-fit: cover; border-radius: 0.5rem; background: var(--grey-50); }
+.art-text { display: grid; gap: 0.5rem; align-content: start; }
+.art-cat { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember-700); }
+.art-title { margin: 0; font-family: var(--font-display); font-size: 1.1875rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+.art-title a { color: var(--charcoal); text-decoration: none; }
+.art-title a::after { content: ""; position: absolute; inset: 0; border-radius: 0 1.25rem 0 0; }
+.art-title a:hover { color: var(--ember-700); }
+.art-title a:focus-visible { outline: none; }
+.art-card:has(.art-title a:focus-visible) { outline: 2px solid var(--ember-700); outline-offset: 2px; }
+.art-card .small { margin: 0; color: var(--grey-650); }
+.art-card.featured .art-title { font-family: var(--font-display); font-weight: var(--head-w); font-size: clamp(1.5rem, 2.5vw, 2rem); letter-spacing: -0.02em; line-height: 1.1; }
+.art-card.featured .lede { font-size: 1.0625rem; }
+@media (min-width: 900px) {
+  .art-card.featured { padding: 2rem 2.5rem; }
+  .art-card.featured .art-text { max-width: 44rem; }
+  .art-card.featured.has-img { grid-template-columns: 1fr 1fr; align-items: center; gap: 2rem; }
+}
+
+/* The empty state (the list's and a category's) and the search's "no match": one left-aligned card, a solid rule, the
+   button inside. */
+.empty-state { display: grid; justify-items: start; }
+.empty-box { width: 100%; display: grid; gap: 0.75rem; justify-items: start; padding: 2rem 1.5rem; border: 1px solid var(--rule); border-radius: 0 1.25rem 0 0; text-align: left; background: var(--white); }
+.empty-box :is(h2, h3) { margin: 0; font-family: var(--font-manrope), sans-serif; font-size: 1.25rem; font-weight: 700; letter-spacing: 0; }
+.empty-box p { margin: 0; max-width: 38rem; }
+.empty-box .btn { margin-top: 0.5rem; }
+.search-results { display: grid; gap: 1.5rem; justify-items: start; }
+.search-results > * { width: 100%; }
+.search-results .clear { width: auto; }
+
+/* The breadcrumb: on the reading band (ember), and on the dark hero (white links, the eyebrow tint). */
+.crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
+.crumbs li + li::before { content: "›"; margin-right: 0.375rem; color: var(--ember-700); }
+.crumbs [aria-current] { color: var(--ember-700); }
+.page-hero .crumbs .link { color: var(--white); text-decoration-color: rgb(255 255 255 / 0.5); }
+.page-hero .crumbs .link:hover { text-decoration-color: var(--ember-on-dark); }
+.page-hero .crumbs li + li::before, .page-hero .crumbs [aria-current] { color: var(--eyebrow-on-dark); }
+
+/* The article's byline in the band's meta row; Share on LinkedIn once at a time: the band's on a phone, the side
+   column's from 1024px. */
+.read-head .meta .byline { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+.read-head .byline p { margin: 0; display: grid; flex: 1; min-width: 12rem; line-height: 1.4; }
+.read-head .byline .share { margin-left: auto; }
+@media (min-width: 1024px) { .read-head .byline .share { display: none; } }
+@media (max-width: 1023px) { .read-side .share { display: none; } }
+.share { width: fit-content; }
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; background: var(--grey-100); color: var(--grey-650); font-weight: 700; }
+.avatar.small { width: 2.5rem; height: 2.5rem; font-size: 0.875rem; }
+.avatar.large { width: 4rem; height: 4rem; font-size: 1.125rem; }
+
+/* The article: its own picture (only when it has one), the pull quotes in the display face, the author card. */
+.article { display: grid; gap: 2rem; min-width: 0; }
+.article-img { display: block; width: 100%; max-width: 38rem; height: auto; aspect-ratio: 1200 / 627; object-fit: cover; border-radius: 1.5rem 1.5rem 1.5rem 4rem; }
+.article-body blockquote { margin: 0.5rem 0; padding: 0.25rem 0 0.25rem 1.25rem; border-left: 4px solid var(--ember-700); font-family: var(--font-display); font-weight: var(--head-w); font-size: 1.375rem; line-height: 1.2; letter-spacing: -0.02em; color: var(--charcoal); }
+.article-body blockquote p { margin: 0; }
+.article-body img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.author-card { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 1rem; padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0 1.25rem 0 0; }
+.author-card .name { margin: 0; font-weight: 700; }
+.author-card p { margin: 0; }
+/* DEC-403: 03's About paragraph under the author card (beside the article from 1024px, under it below). */
+.about-ignova { margin: 0; }
+@media (max-width: 1023px) { .read-side .about-ignova { margin-top: 1rem; } }

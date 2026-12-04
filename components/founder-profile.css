@@ -1,0 +1,14 @@
+/* The Founder's profile on About (components/founder-profile.tsx; DEC-402 batch 2, design 3292f31c): the photograph,
+   beside the profile from 768px, two parts to three, once there is one. */
+.profile-grid { display: grid; gap: 2rem; align-items: start; }
+@media (min-width: 768px) { .profile-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 3rem; } }
+
+/* The photograph, once the Founder has added one: 4:5, Home's rounded corner. */
+.profile-photo { display: block; aspect-ratio: 4 / 5; width: 100%; max-width: 24rem; height: auto; object-fit: cover; border-radius: 1.5rem 1.5rem 1.5rem 4rem; }
+
+/* The profile: the name in the display face, the role beside it, then the text and the qualifications (a statement
+   list without its rule, as in the design). */
+.profile { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.profile .name { margin: 0; font-family: var(--font-display); font-weight: var(--head-w); font-size: 1.5rem; letter-spacing: -0.02em; color: var(--charcoal); }
+.profile .name span { font-family: var(--font-manrope), sans-serif; font-weight: 500; font-size: 1rem; letter-spacing: 0; color: var(--site-text); }
+.profile .stmt-list { border-top: 0; padding-top: 0.5rem; }

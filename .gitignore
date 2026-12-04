@@ -1,0 +1,12 @@
+# This folder stands alone (DEC-390): its own dependencies and build output.
+/node_modules
+/.next/
+/out/
+/coverage
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+.dev.vars
+# Written by the live repository's Release workflow only (DEC-404).
+/release.json

@@ -1,0 +1,95 @@
+# The blog editor's configuration (Decap CMS, DEC-388 and DEC-389). scripts/copy-admin.mjs fills the {{...}} values at
+# build and writes out/admin/config.yml. Simple mode only: publish_mode is never set, so there is no editorial
+# workflow (it would need the Pull requests permission, DEC-389). Fields match lib/insights.ts, lib/authors.ts and
+# lib/categories.ts; scripts/copy-admin.test.mjs checks them.
+backend:
+  name: github
+  repo: "{{REPO}}"
+  branch: "{{BRANCH}}"
+  base_url: "{{SITE_ORIGIN}}"
+  auth_endpoint: api/decap/auth
+  commit_messages:
+    create: "Website editor: create {{collection}} \"{{slug}}\""
+    update: "Website editor: update {{collection}} \"{{slug}}\""
+    delete: "Website editor: delete {{collection}} \"{{slug}}\""
+    uploadMedia: "Website editor: upload \"{{path}}\""
+    deleteMedia: "Website editor: delete \"{{path}}\""
+
+site_url: "{{SITE_ORIGIN}}"
+display_url: "{{SITE_ORIGIN}}"
+logo_url: /brand/ignova-logo-web.png
+locale: en
+media_folder: "{{ROOT}}public/insights"
+public_folder: /insights
+slug:
+  encoding: ascii
+  clean_accents: true
+
+collections:
+  - name: insights
+    label: Insights articles
+    label_singular: Article
+    description: "Articles on the Insights pages. A draft is not published anywhere; switch Draft off to publish it."
+    folder: "{{ROOT}}content/insights"
+    create: true
+    slug: "{{slug}}"
+    identifier_field: title
+    extension: md
+    format: frontmatter
+    summary: "{{title}} ({{date}})"
+    sortable_fields: [date, title]
+    media_folder: "/{{ROOT}}public/insights"
+    public_folder: /insights
+    fields:
+      - { name: title, label: Title, widget: string, pattern: ['^.{1,120}$', "At most 120 characters"] }
+      - { name: summary, label: Summary, widget: text, hint: "The standfirst, the card text and the search engine description. Aim for about 160 characters.", pattern: ['^[\s\S]{1,300}$', "At most 300 characters"] }
+      - { name: date, label: Publication date, widget: datetime, format: "YYYY-MM-DD", date_format: "YYYY-MM-DD", time_format: false }
+      - { name: updated, label: Updated, widget: datetime, format: "YYYY-MM-DD", date_format: "YYYY-MM-DD", time_format: false, required: false }
+      - { name: category, label: Category, widget: relation, collection: categories, value_field: "{{slug}}", search_fields: [name], display_fields: [name] }
+      - { name: author, label: Author, widget: relation, collection: authors, value_field: "{{slug}}", search_fields: [name], display_fields: [name], default: founder }
+      - { name: image, label: Featured image, widget: image, required: false, hint: "1200 × 627 pixels. It is also the picture LinkedIn shows." }
+      - { name: image_alt, label: Featured image description, widget: string, required: false, hint: "Required when there is a featured image: what the picture shows, for people who cannot see it." }
+      - { name: featured, label: Featured, widget: boolean, default: false, hint: "The newest featured article leads the Insights page." }
+      - { name: draft, label: Draft, widget: boolean, default: true, hint: "A draft is not on the site. Switch this off to publish; switch it on again to unpublish." }
+      - { name: tags, label: Tags, widget: list, required: false, hint: "Words for search, separated by commas." }
+      - name: body
+        label: Article
+        widget: markdown
+        buttons: [bold, italic, link, heading-two, heading-three, quote, bulleted-list, numbered-list]
+        editor_components: [image]
+        modes: [rich_text, raw]
+        hint: "A quote (the quote button) shows as a pull quote."
+
+  - name: categories
+    label: Categories
+    label_singular: Category
+    folder: "{{ROOT}}content/categories"
+    create: true
+    slug: "{{slug}}"
+    identifier_field: name
+    extension: md
+    format: frontmatter
+    fields:
+      - { name: name, label: Name, widget: string }
+      - { name: description, label: Description, widget: text, required: false }
+
+  - name: authors
+    label: Author profiles
+    label_singular: Author profile
+    description: "The profile on About and on articles. Fill in the real name, photograph and short bio here."
+    folder: "{{ROOT}}content/authors"
+    create: true
+    slug: "{{slug}}"
+    identifier_field: name
+    extension: md
+    format: frontmatter
+    media_folder: "/{{ROOT}}public/authors"
+    public_folder: /authors
+    fields:
+      - { name: name, label: Name, widget: string }
+      - { name: role, label: Role, widget: string }
+      - { name: experience, label: Experience, widget: string, required: false }
+      - { name: bio, label: Short bio, widget: text, required: false, pattern: ['^[\s\S]{0,400}$', "At most 400 characters"] }
+      - { name: photo, label: Photograph, widget: image, required: false }
+      - { name: photo_alt, label: Photograph description, widget: string, required: false, hint: "Required when there is a photograph." }
+      - { name: qualifications, label: Qualifications, widget: list, required: false }
