@@ -1,0 +1,126 @@
+# The Release workflow of the Founder's live repository, ignova-consultancy-live (DEC-404, DEC-406).
+#
+# The Founder uploads this file ONCE, by hand, to .github/workflows/release.yml in the live repository (production
+# guide, part 1). It lives here, outside .github/, so it never runs in the team's repository. The team cannot change
+# the copy in the live repository: the team has no key to it, and every release keeps the live repository's own
+# .github/ folder, never the team's.
+#
+# Run: live repository → Actions → Release → Run workflow → paste the commit the Product Manager sent → Run.
+#   1. Check (no write access, nothing secret but a read-only key to the team's repository): refuses unless the commit
+#      is on the team's main, then runs every check on it: npm ci, lint, typecheck, unit tests, secret scan, the
+#      browser tests, the build.
+#   2. Publish (write access to this repository; it runs none of the team's code, git only): builds one new commit on
+#      this repository's main: the team's files at that commit, this repository's own .github/, and release.json
+#      naming the team's commit. Cloudflare Pages builds production from that main.
+# Needs: the repository secret TEAM_REPO_READ_KEY (the private half of a READ-only deploy key on the team's
+# repository), and the variable TEAM_REPO (owner/ignova-consultancy).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The team's commit to release (40 characters, from the Product Manager)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  COMMIT: ${{ inputs.commit }}
+  TEAM_REPO: ${{ vars.TEAM_REPO }}
+
+jobs:
+  check:
+    name: Check the commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: The commit is a full commit ID
+        run: |
+          echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "Paste the full 40-character commit ID."; exit 1; }
+          echo "$TEAM_REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || { echo "The variable TEAM_REPO is not set."; exit 1; }
+      - name: Fetch it from the team's repository, read-only
+        env:
+          KEY: ${{ secrets.TEAM_REPO_READ_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/team && chmod 600 ~/.ssh/team
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/team -o IdentitiesOnly=yes"
+          git init -q team && cd team
+          git fetch -q --no-tags "git@github.com:$TEAM_REPO.git" main
+          git merge-base --is-ancestor "$COMMIT" FETCH_HEAD || { echo "That commit is not on the team's main. Nothing was released."; exit 1; }
+          git checkout -q "$COMMIT"
+          rm -f ~/.ssh/team
+          printf '{"teamCommit":"%s"}\n' "$COMMIT" > release.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: team/.node-version
+      - name: Install
+        working-directory: team
+        run: npm ci
+      - name: Lint and type-check
+        working-directory: team
+        run: npm run lint && npm run typecheck
+      - name: Unit tests
+        working-directory: team
+        run: npm test
+      - name: Secret scan
+        working-directory: team
+        run: npm run secret-check
+      - name: Browser tests
+        working-directory: team
+        run: npx playwright install --with-deps chromium && npm run test:e2e
+      - name: Build
+        working-directory: team
+        run: npm run build
+
+  publish:
+    name: Publish to this repository's main
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Fetch the same commit, read-only
+        env:
+          KEY: ${{ secrets.TEAM_REPO_READ_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/team && chmod 600 ~/.ssh/team
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/team -o IdentitiesOnly=yes" git fetch -q --no-tags "git@github.com:$TEAM_REPO.git" main
+          rm -f ~/.ssh/team
+          git merge-base --is-ancestor "$COMMIT" FETCH_HEAD || { echo "That commit is not on the team's main."; exit 1; }
+      - name: Build the release commit (git only; none of the team's code runs here)
+        run: |
+          git config user.name "Ignova Release"
+          git config user.email "release@ignova.invalid"
+          OWN_GITHUB=$(git rev-parse HEAD:.github)
+          git read-tree "$COMMIT"
+          git rm -r -q --cached --ignore-unmatch .github
+          git read-tree --prefix=.github/ "$OWN_GITHUB"
+          BLOB=$(printf '{"teamCommit":"%s"}\n' "$COMMIT" | git hash-object -w --stdin)
+          git update-index --add --cacheinfo "100644,$BLOB,release.json"
+          TREE=$(git write-tree)
+          NEW=$(git commit-tree "$TREE" -p HEAD -m "Release $COMMIT" -m "Released by ${{ github.actor }} with the Release workflow (run ${{ github.run_id }}).")
+          git push -q origin "$NEW:refs/heads/main"
+          {
+            echo "### Released"
+            echo "Team commit: \`$COMMIT\`"
+            echo "Live commit: \`$NEW\`"
+            echo "Cloudflare Pages now builds production from it; its progress is under the project's Deployments."
+          } >> "$GITHUB_STEP_SUMMARY"
