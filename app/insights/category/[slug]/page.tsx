@@ -7,7 +7,7 @@ import { CardGrid } from "~/components/insights/article-card";
 import { HeroPanel } from "~/components/hero-panel";
 import { CategoryChips, Crumbs, EmptyState, JsonLd } from "~/components/insights/parts";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Plate } from "~/components/plates";
 import { categories } from "~/lib/categories";
 import { articles, closeFor, inCategory, INSIGHTS_PATH, inSentence, ogImagePath, OG_SIZE } from "~/lib/insights";
@@ -42,14 +42,14 @@ export default async function CategoryPage({ params }: Props) {
     <main id="main">
       <PageMotion />
       <JsonLd data={categoryLd(c, list)} />
-      <PageHero
+      <PageOpen
         label={<Crumbs trail={[{ href: INSIGHTS_PATH, label: INSIGHTS_TITLE }, { label: "Category" }]} />}
         title={c.name}
         lede={c.description}
         buttons={false}
         note={false}
         aside={
-          <HeroPanel title="Categories" className="find">
+          <HeroPanel light title="Categories" className="find">
             <CategoryChips list={all} current={c.slug} />
           </HeroPanel>
         }

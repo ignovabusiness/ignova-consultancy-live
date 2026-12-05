@@ -8,7 +8,7 @@ import { HeroPanel } from "~/components/hero-panel";
 import { PageMotion } from "~/components/motion";
 import { NumberedOpener } from "~/components/numbered-opener";
 import { PageContents, sectionNumber } from "~/components/page-contents";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Opener, Plate } from "~/components/plates";
 import { StatementList } from "~/components/statement-list";
 import { AREA_CONTENT, areaContent } from "~/lib/area-content";
@@ -42,12 +42,12 @@ export default async function AreaPage({ params }: Props) {
   return (
     <main id="main">
       <PageMotion />
-      <PageHero
+      <PageOpen
         label={content.title}
         title={content.h1}
         lede={content.lede}
         aside={
-          <HeroPanel title="On this page">
+          <HeroPanel light title="On this page">
             <PageContents sections={content.sections.map((s) => ({ id: s.id, name: name(s.id) }))} />
           </HeroPanel>
         }

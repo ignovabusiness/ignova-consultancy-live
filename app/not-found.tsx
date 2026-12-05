@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { notFoundMetadata } from "~/lib/seo";
 
 // "Page not found | Ignova" (WCAG 2.4.2): lib/seo.ts.
@@ -15,7 +15,7 @@ export default function NotFound() {
   return (
     <main id="main">
       <PageMotion />
-      <PageHero
+      <PageOpen
         label="Page not found"
         title="This page does not exist"
         lede="The address may be mistyped, or the page may have moved."
@@ -25,7 +25,7 @@ export default function NotFound() {
             <Link className="btn primary big" href="/" data-forward>
               Go to the home page
             </Link>
-            <Link className="btn secondary big on-dark" href="/services/">
+            <Link className="btn secondary big" href="/services/">
               Explore our services
             </Link>
           </>

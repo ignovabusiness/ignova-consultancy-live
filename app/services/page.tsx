@@ -6,7 +6,7 @@ import { HowWeWork } from "~/components/engagement-steps";
 import { HeroPanel } from "~/components/hero-panel";
 import { KeyValueList } from "~/components/key-value-list";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Label, Opener, Plate, reveal } from "~/components/plates";
 import { AREAS, areaHref } from "~/lib/services";
 
@@ -31,12 +31,12 @@ export default function Services() {
   return (
     <main id="main">
       <PageMotion />
-      <PageHero
+      <PageOpen
         label="Services"
         title="Advice and guidance on IT service management, automation and leadership"
         lede="Our IT Service Management (ITSM) consultancy in four service areas, with employee lifecycle management as our specialism. Each page sets out the offerings as sections, with what we look at and how we help. We advise and guide; your team keeps ownership of the change."
         aside={
-          <HeroPanel title="In short">
+          <HeroPanel light title="In short">
             <KeyValueList items={IN_SHORT} />
           </HeroPanel>
         }

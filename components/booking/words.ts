@@ -2,15 +2,18 @@ import type { Question, QuestionKey } from "~/lib/booking-contract";
 
 /**
  * The booking form's words (DEC-409), word for word from the design (a4697e4f, site/booking.py's T, and the Designer's
- * rulings of 5 December on optional and unknown questions). Contractions are allowed on this site (DEC-386).
+ * rulings of 5 December on optional and unknown questions; DEC-411/412, a01a772c, light/journey.py's W). Contractions are
+ * allowed on this site (DEC-386).
  */
 export const W = {
-  panelTitle: "Choose a time",
-  panelText: "Pick a day and a 30-minute time, tell us a little about your organisation, and confirm. It takes a minute or two.",
-  panelButton: "Choose a date and time",
+  fallbackHeading: "Online booking isn't available right now",
+  /** The fallback's sentence; the email address is the mailto link (design a01a772c, (d): one wording for every cause). */
+  fallbackWithMicrosoft: ["Email ", " and we'll send you a time, or book on Microsoft's page (it opens on Microsoft Bookings, in a new tab)."],
+  fallbackEmailOnly: ["Email ", " and we'll send you a time."],
   fallbackEmail: "Email us for a time",
   fallbackMicrosoft: "Book on Microsoft's page",
-  eyebrow: "Book online",
+  /** The fallback email's subject once a time was chosen (the UX Consultant's C5). */
+  subject: (day: string, time: string) => `Booking request: ${day}, ${time}`,
   steps: ["Date and time", "About you", "Check and confirm"],
   headings: ["Choose a date and time", "About you and your organisation", "Check and confirm"],
   daysCaption: "The next 14 days. Crossed-out days have no free times.",
@@ -30,6 +33,8 @@ export const W = {
   choose: "Choose…",
   summaryTitle: "Your booking",
   summaryEmpty: "Choose a day, then a time.",
+  /** The card with the first free day preselected and no time yet (the PM). */
+  summaryPickTime: "Choose a time.",
   changeTime: "Change date or time",
   edit: "Edit",
   where: "Over Microsoft Teams",
@@ -44,14 +49,15 @@ export const W = {
   formPrivacyEnd: " says so in its own section.",
   bookedLabel: "Booked",
   bookedHeading: (day: string, time: string, end: string) => `You're booked: ${day}, ${time} to ${end} UK time`,
-  bookedPanel: (day: string, time: string, end: string) =>
-    `You're booked for ${day}, ${time} to ${end} UK time. The details are below, and Microsoft Bookings is sending the confirmation.`,
   bookedText: (email: string) =>
     `Microsoft Bookings is sending a confirmation to ${email}, with the calendar invitation and the Teams link. If it hasn't arrived in a few minutes, check your junk folder.`,
   bookedChange: (hello: string) => `To change or cancel, use the link in that email, or reply to it: it reaches ${hello}.`,
   bookedNext: "In the meantime",
   gone: "That time has just gone. Please choose another.",
   goneKept: "Your answers are saved.",
+  /** The times were loaded more than two hours ago (the server's expired; DEC-412). */
+  refreshed: "The free times have been refreshed",
+  refreshedKept: "Please choose your time again. Your answers are saved.",
   turnstileFailed: "Please try again.",
   problem: "There is a problem",
   problemCount: (n: number) => (n === 1 ? "1 answer needs attention:" : `${n} answers need attention:`),

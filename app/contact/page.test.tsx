@@ -18,7 +18,7 @@ describe("Contact", () => {
   });
 
   it("has the Write to us panel: the email, What to include with its three points, and the privacy address", () => {
-    const panel = html.slice(html.indexOf('<aside class="hero-panel write"'), html.indexOf("</aside>"));
+    const panel = html.slice(html.indexOf('<aside class="hero-panel light write"'), html.indexOf("</aside>"));
     expect(panel).toMatch(/<h2[^>]*>Write to us<\/h2>/);
     expect(panel).toContain('<p class="small">Email</p><p class="email-line"><a class="email" href="mailto:hello@ignova.co.uk">hello@ignova.co.uk</a>.</p>');
     expect(panel).toMatch(/<h3>What to include<\/h3><ul><li>Your organisation and roughly how many people it employs<\/li><li>Which service or process you are asking about<\/li><li>Whether you would like a call: we send a booking link<\/li><\/ul>/);

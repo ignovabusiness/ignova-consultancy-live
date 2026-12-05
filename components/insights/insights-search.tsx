@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HeroPanel } from "~/components/hero-panel";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Plate } from "~/components/plates";
 import { search, type SearchEntry } from "~/lib/search";
 import { CardGrid } from "./article-card";
@@ -78,12 +78,12 @@ export function InsightsSearch({
 
   return (
     <>
-      <PageHero
+      <PageOpen
         {...hero}
         buttons={false}
         note={false}
         aside={
-          <HeroPanel title="Search articles" className="find">
+          <HeroPanel light title="Search articles" className="find">
             <form
               role="search"
               className="search"
@@ -97,7 +97,7 @@ export function InsightsSearch({
                 Search articles
               </label>
               <input ref={input} id="insights-q" name="q" type="search" placeholder="Search articles" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} autoComplete="off" />
-              <button type="submit" className="btn secondary on-dark">
+              <button type="submit" className="btn secondary">
                 Search
               </button>
             </form>

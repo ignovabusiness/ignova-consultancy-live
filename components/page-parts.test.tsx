@@ -5,7 +5,7 @@ import { HeroPanel } from "./hero-panel";
 import { KeyValueList } from "./key-value-list";
 import { NumberedOpener } from "./numbered-opener";
 import { PageContents, sectionNumber } from "./page-contents";
-import { HERO_NOTE, PageHero } from "./page-hero";
+import { HERO_NOTE, PageOpen } from "./page-open";
 import { ReadingBand } from "./reading-band";
 import { ReadingGrid } from "./reading-grid";
 import { StatementList } from "./statement-list";
@@ -38,9 +38,9 @@ describe("the key-value list", () => {
   });
 });
 
-describe("the inner page hero", () => {
+describe("the inner page opener (DEC-411)", () => {
   it("has the label, one h1, the lede, both buttons and Home's note", () => {
-    const html = renderToStaticMarkup(<PageHero label="Services" title="A title" lede="A lede." />);
+    const html = renderToStaticMarkup(<PageOpen label="Services" title="A title" lede="A lede." />);
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('<p class="label-caps sq-label">Services</p>');
     expect(html).toContain('<p class="lede">A lede.</p>');
@@ -53,26 +53,26 @@ describe("the inner page hero", () => {
   });
 
   it("leaves the buttons out when the panel carries the page's action", () => {
-    const html = renderToStaticMarkup(<PageHero label="Book" title="t" lede="l" buttons={false} aside={<aside>panel</aside>} />);
+    const html = renderToStaticMarkup(<PageOpen label="Book" title="t" lede="l" buttons={false} aside={<aside>panel</aside>} />);
     expect(html).not.toContain('class="actions"');
     expect(html).toContain("<aside>panel</aside>");
   });
 
   it("takes the page's own buttons in place of the pair, and a line after them before the note", () => {
-    const html = renderToStaticMarkup(<PageHero label="Contact" title="t" lede="l" actions={<span>Home</span>} extra={<p className="x">Line</p>} />);
+    const html = renderToStaticMarkup(<PageOpen label="Contact" title="t" lede="l" actions={<span>Home</span>} extra={<p className="x">Line</p>} />);
     expect(html).toContain('<div class="actions"><span>Home</span></div><p class="x">Line</p><p class="note">');
     expect(html).not.toContain(">Contact us</a>");
-    const bare = renderToStaticMarkup(<PageHero label="404" title="t" lede="l" buttons={false} actions={<span>Home</span>} note={false} />);
+    const bare = renderToStaticMarkup(<PageOpen label="404" title="t" lede="l" buttons={false} actions={<span>Home</span>} note={false} />);
     expect(bare).not.toContain('class="actions"');
     expect(bare).not.toContain('class="note"');
   });
 
   it("renders a label that is not a string as it is, and no lede paragraph without a lede", () => {
     const crumbs = <nav aria-label="Breadcrumb" className="crumbs">Crumbs</nav>;
-    const html = renderToStaticMarkup(<PageHero label={crumbs} title="Category" buttons={false} note={false} />);
+    const html = renderToStaticMarkup(<PageOpen label={crumbs} title="Category" buttons={false} note={false} />);
     expect(html).toContain('<div class="copy"><nav aria-label="Breadcrumb" class="crumbs">Crumbs</nav><h1');
     expect(html).not.toContain('class="lede"');
-    expect(renderToStaticMarkup(<PageHero label="L" title="t" lede="" />)).not.toContain('class="lede"');
+    expect(renderToStaticMarkup(<PageOpen label="L" title="t" lede="" />)).not.toContain('class="lede"');
   });
 });
 

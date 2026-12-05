@@ -2,19 +2,18 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Keep, keepTogether } from "./keep";
 
-/** Home's note under the hero's buttons, shown in every hero (the PM's alignment with Home, DEC-402). */
+/** Home's note under the opener's buttons, shown on every inner page (the PM's alignment with Home, DEC-402). */
 export const HERO_NOTE = "A free, 30-minute conversation over Teams. No obligation or commitment needed. Supporting UK businesses.";
 
 /**
- * An inner page's hero (DEC-402): Home's dark dotted hero with the page's label, its heading (smaller than Home's
- * statement, so long titles stay to a few lines), the lede, the two buttons and Home's note, and a second column (a
- * HeroPanel, or a picture where one earns the place). A page whose panel carries its one action (Book) passes
- * buttons={false}. A page with other buttons passes them as actions (404: home and services; Contact: Book only),
- * and a line after the buttons as extra (Contact's company-details line). A label that is not a string is rendered as
- * it is (an Insights category's breadcrumb); with no lede, or an empty one, there is no lede paragraph.
- * Styles: .page-hero in app/pages.css.
+ * An inner page's white opener (DEC-411, design a01a772c, light/build.py): the dark hero's place, with the same
+ * label, heading, lede, buttons and Home's note on white, a hairline rule under it, and an optional side panel (pass a
+ * HeroPanel with `light`). It replaced the dark PageHero (removed after DEC-411). A page whose own content
+ * carries its action passes buttons={false}; other buttons go in actions; a line after them in extra. Book passes
+ * className="book", buttons={false}, note={false} and the note's line as its lede: the heading and one line, then
+ * the booking form straight away. The heading takes no motion. Styles: .page-open in app/pages.css.
  */
-export function PageHero({
+export function PageOpen({
   label,
   title,
   lede,
@@ -23,6 +22,7 @@ export function PageHero({
   actions,
   extra,
   note = true,
+  className,
 }: {
   label: ReactNode;
   title: string;
@@ -32,15 +32,14 @@ export function PageHero({
   actions?: ReactNode;
   extra?: ReactNode;
   note?: boolean;
+  className?: string;
 }) {
   return (
-    <section className="page-hero dark dark-hero">
-      <div className="wrap hero-grid">
+    <section className={["page-open", className].filter(Boolean).join(" ")}>
+      <div className={aside ? "wrap open-grid has-side" : "wrap open-grid"}>
         <div className="copy">
           {typeof label === "string" ? <p className="label-caps sq-label">{label}</p> : label}
-          <h1 data-wipe="">
-            <span className="w">{keepTogether(title)}</span>
-          </h1>
+          <h1>{keepTogether(title)}</h1>
           {typeof lede === "string" ? lede && <p className="lede">{keepTogether(lede)}</p> : lede}
           {buttons && (
             <div className="actions">
@@ -51,7 +50,7 @@ export function PageHero({
                       <Keep>Book a free 30-minute consultation</Keep>
                     </span>
                   </Link>
-                  <Link className="btn secondary big on-dark" href="/contact/">
+                  <Link className="btn secondary big" href="/contact/">
                     Contact us
                   </Link>
                 </>

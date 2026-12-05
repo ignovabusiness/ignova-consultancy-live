@@ -20,7 +20,7 @@ const PAGES = [
 
 // The reference: no wipe clip, and none of the sections that clip their overflow (the plates, the heroes, the page).
 const UNCLIP =
-  "[data-wipe] > .w { clip-path: none !important; transition: none !important; } .plate, .page-hero, .home-hero, .page { overflow: visible !important; }";
+  "[data-wipe] > .w { clip-path: none !important; transition: none !important; } .plate, .page-open, .home-hero, .page { overflow: visible !important; }";
 
 /** Every running transition and animation has finished, and two frames have been drawn. */
 const settle = (page: Page) =>

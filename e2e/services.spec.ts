@@ -65,7 +65,7 @@ test.describe("Services, the content", () => {
     for (const path of ["/services/", ...AREA_PAGES.map((a) => `/services/${a}/`)]) {
       await page.goto(`${REAL}${path}`);
       await expect(page.getByText("Write to us"), path).toHaveCount(0);
-      const hero = page.locator(".page-hero");
+      const hero = page.locator(".page-open");
       await expect(hero.getByRole("link", { name: "Contact us" }), path).toHaveCount(1);
       await expect(hero.locator("p.note"), path).toContainText("over Teams");
     }
@@ -111,7 +111,7 @@ test.describe("Services, the content", () => {
   test("DEC-403: the company documents' wording, the drafts marked, and the hero note", async ({ page }) => {
     await page.goto(`${REAL}/services/leadership-and-management/`);
     await expect(page.locator("h1")).toHaveText("Better leadership, stronger teams");
-    await expect(page.locator(".page-hero .label-caps").first()).toHaveText("Leadership and Management");
+    await expect(page.locator(".page-open .label-caps").first()).toHaveText("Leadership and Management");
     await expect(page.locator("main h2")).toContainText(["Management coaching", "Culture assessment", "Business case development"]);
     // The PM's ruling on F5: the drafted lists are on the page, marked, until the Founder confirms them.
     for (const id of ["management-coaching", "culture-assessment"]) {
@@ -119,16 +119,16 @@ test.describe("Services, the content", () => {
       await expect(page.locator(`#${id} .stmt-list li`).first()).toBeVisible();
     }
     await expect(page.locator("#business-cases .draft-marker")).toHaveCount(0);
-    await expect(page.locator(".page-hero p.note")).toHaveText("A free, 30-minute conversation over Teams. No obligation or commitment needed. Supporting UK businesses.");
+    await expect(page.locator(".page-open p.note")).toHaveText("A free, 30-minute conversation over Teams. No obligation or commitment needed. Supporting UK businesses.");
     await page.goto(`${REAL}/services/itsm-consultancy/`);
     await expect(page.locator("main section[id] h2")).toHaveText(["Process design and improvement", "Assessment and health checks", "Service desk implementation", "Platforms we have hands-on experience with"]);
-    await expect(page.locator(".page-hero .lede")).toContainText("IT Service Management (ITSM)");
+    await expect(page.locator(".page-open .lede")).toContainText("IT Service Management (ITSM)");
     await page.goto(`${REAL}/services/employee-lifecycle-management/`);
     await expect(page.locator("main section[id] h2").first()).toHaveText("Joiners");
     await expect(page.locator("#full-lifecycle h2")).toHaveText("Full lifecycle");
     await expect(page.locator(".numeral").last()).toHaveText("05");
     await page.goto(`${REAL}/services/automation-and-productivity/`);
-    await expect(page.locator(".page-hero .label-caps").first()).toHaveText("Automation and Productivity");
+    await expect(page.locator(".page-open .label-caps").first()).toHaveText("Automation and Productivity");
     await expect(page.locator("main section[id] h2")).toHaveText(["Automation recommendations", "Workflow simplification", "Automation design and rollout", "Productivity tool optimisation", "Handover and ongoing improvement"]);
     await expect(page.locator(".draft-marker")).toHaveCount(2);
     await expect(page.locator("#productivity-tools .draft-marker, #handover .draft-marker")).toHaveCount(2);
@@ -139,10 +139,10 @@ test.describe("Services, the content", () => {
       await page.setViewportSize({ width, height: 844 });
       for (const path of ["/services/", "/contact/"]) {
         await page.goto(`${REAL}${path}`);
-        const button = page.locator(".page-hero .btn.primary.big");
+        const button = page.locator(".page-open .btn.primary.big");
         await expect(button).toContainText("Book a free 30-minute consultation");
         const box = (await button.boundingBox())!;
-        const column = (await page.locator(".page-hero .copy").boundingBox())!;
+        const column = (await page.locator(".page-open .copy").boundingBox())!;
         expect(Math.round(box.width), `${path} at ${width}`).toBe(Math.round(column.width));
         expect(box.height, `${path} at ${width}`).toBeGreaterThanOrEqual(52);
         expect(await button.evaluate((b) => getComputedStyle(b).textWrap || getComputedStyle(b).getPropertyValue("text-wrap-style")), path).toContain("balance");

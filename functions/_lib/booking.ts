@@ -7,6 +7,10 @@
  * - GET /api/book/questions: the service's booking questions, in Bookings' order.
  * - POST /api/book: validates, checks Turnstile, applies the daily caps, re-checks the time is still free, and asks
  *   Bookings to make the appointment (Bookings then sends its own confirmation with the Teams link).
+ * - DEC-412, the basic path: a booking with no Turnstile token (Turnstile could not load in the visitor's browser), or
+ *   one whose token Cloudflare could not check (its service down), must instead carry a valid, unused form token from
+ *   /slots at least MIN_FILL_MS old, and counts toward lower daily limits as well. A token that fails Cloudflare's
+ *   check never falls back. The hidden field (`leaveBlank`) must be empty on either path.
  *
  * Safety rules, each with a test:
  * - Every Microsoft address is built from the settings and from ids Microsoft itself returned, never from the request.
@@ -18,7 +22,7 @@
  * - No cookies.
  */
 import {
-  ERROR_STATUS, MAX_BODY_BYTES, invalidFields, ukBookingLabel, ukInstant, ukIso,
+  ERROR_STATUS, FORM_TOKEN_MAX_AGE_MS, MAX_BODY_BYTES, MIN_FILL_MS, invalidFields, ukBookingLabel, ukInstant, ukIso,
   type BookingRequest, type ErrorCode, type Question, type QuestionKey,
 } from "../../lib/booking-contract.ts";
 import { durationMs, hoursFrom, offeredStarts, toDays, type Rules, type StaffTime, type Period } from "./booking-slots.ts";
@@ -51,7 +55,8 @@ type Settings = {
 };
 
 export type Route = "slots" | "questions" | "book";
-export type Outcome = "ok" | "booked" | ErrorCode;
+/** `rate_limited_basic` is logged when a basic-path limit refuses; the visitor sees `rate_limited`. */
+export type Outcome = "ok" | "booked" | "booked_basic" | "booked_verify_down" | "rate_limited_basic" | ErrorCode;
 /** The only thing ever logged: one line per request. */
 /** `stage` names the last step reached (a fixed word, never data): where a failure happened. */
 export type LogLine = { route: Route; outcome: Outcome; graphStatus: number | null; stage: string | null; ms: number };
@@ -66,6 +71,8 @@ const TIMEOUT_MS = 8_000;
 const SETUP_TTL_MS = 10 * 60_000;
 /** The daily caps (plan part 2). */
 export const CAPS = { email: 3, ip: 10, site: 30 } as const;
+/** DEC-412: the basic path's own daily limits, counted as well as CAPS (agreed by the PM, 6 December 2026). */
+export const CAPS_BASIC = { ip: 2, site: 8 } as const;
 const DAY_SECONDS = 86_400;
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,6 +91,9 @@ class Failure extends Error {
   code: ErrorCode;
   graphStatus: number | null;
   fields?: string[];
+  retryAfter?: number;
+  /** What the log line says, when it differs from the code the visitor gets. */
+  outcome?: Outcome;
   constructor(code: ErrorCode, graphStatus: number | null = null, fields?: string[]) {
     super(code);
     this.code = code;
@@ -265,18 +275,18 @@ async function staffTimes(s: Settings, deps: Deps, status: Status, data: SetupDa
 
 // ---- Turnstile and the caps --------------------------------------------------------------------------------------
 
-async function turnstileOk(s: Settings, deps: Deps, tokenValue: string, ip: string | null): Promise<boolean> {
+/** Cloudflare's answer on a Turnstile token: passed, failed, or "down" (no answer in time, or not a proper answer). */
+async function turnstileCheck(s: Settings, deps: Deps, tokenValue: string, ip: string | null): Promise<"ok" | "failed" | "down"> {
   const form = new URLSearchParams({ secret: s.turnstileSecret, response: tokenValue });
   if (ip) form.set("remoteip", ip);
-  let res: Response;
   try {
-    res = await deps.fetch(TURNSTILE_VERIFY, { method: "POST", body: form, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await deps.fetch(TURNSTILE_VERIFY, { method: "POST", body: form, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) return "down";
+    const body = (await res.json()) as { success?: boolean };
+    return body.success === true ? "ok" : "failed";
   } catch {
-    throw new Failure("unavailable");
+    return "down";
   }
-  if (!res.ok) throw new Failure("unavailable");
-  const body = (await res.json()) as { success?: boolean };
-  return body.success === true;
 }
 
 async function hmac(key: string, text: string): Promise<string> {
@@ -285,14 +295,67 @@ async function hmac(key: string, text: string): Promise<string> {
   return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The three counters for today: per email, per IP and for the whole site. Keys are hashes, never the email or IP. */
-async function capKeys(s: Settings, deps: Deps, email: string, ip: string | null) {
+/**
+ * The counters for today: per email, per IP and for the whole site, plus (basic path) the lower per-IP and site
+ * limits. Keys are hashes, never the email or IP.
+ */
+async function capKeys(s: Settings, deps: Deps, email: string, ip: string | null, basic: boolean) {
   const day = deps.now().toISOString().slice(0, 10);
-  return [
-    { key: `book:${day}:e:${await hmac(s.capsKey, `email:${email.trim().toLowerCase()}`)}`, limit: CAPS.email },
-    { key: `book:${day}:i:${await hmac(s.capsKey, `ip:${ip ?? "none"}`)}`, limit: CAPS.ip },
-    { key: `book:${day}:site`, limit: CAPS.site },
+  const ipHash = await hmac(s.capsKey, `ip:${ip ?? "none"}`);
+  const keys: { key: string; limit: number; basic: boolean }[] = [
+    { key: `book:${day}:e:${await hmac(s.capsKey, `email:${email.trim().toLowerCase()}`)}`, limit: CAPS.email, basic: false },
+    { key: `book:${day}:i:${ipHash}`, limit: CAPS.ip, basic: false },
+    { key: `book:${day}:site`, limit: CAPS.site, basic: false },
   ];
+  if (basic) {
+    keys.push({ key: `book:${day}:bi:${ipHash}`, limit: CAPS_BASIC.ip, basic: true });
+    keys.push({ key: `book:${day}:bsite`, limit: CAPS_BASIC.site, basic: true });
+  }
+  return keys;
+}
+
+// ---- DEC-412: the form token -------------------------------------------------------------------------------------
+
+/** The form token's own key: derived from the caps key with a fixed label, so it needs no setting of its own. */
+const formKey = (s: Settings) => hmac(s.capsKey, "form-token-key:v1");
+const HEX = /^[0-9a-f]+$/;
+
+/** A new form token: "<issued ms>.<random hex>.<signature hex>". Holds no data about the visitor. */
+export async function issueFormToken(s: { capsKey: string }, now: Date): Promise<string> {
+  const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const issued = String(now.getTime());
+  return `${issued}.${nonce}.${await hmac(await formKey(s as Settings), `${issued}.${nonce}`)}`;
+}
+
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Checks a form token for the basic path. Missing, malformed, altered, too old or already used: `expired`. Younger than
+ * MIN_FILL_MS: `too_fast` with the seconds left. Returns the key that marks it used, written once the caps pass.
+ */
+async function checkFormToken(s: Settings, deps: Deps, value: unknown): Promise<string> {
+  const parts = typeof value === "string" ? value.split(".") : [];
+  const [issued, nonce, sig] = parts;
+  if (parts.length !== 3 || !/^\d{13}$/.test(issued) || nonce.length !== 32 || !HEX.test(nonce) || sig.length !== 64 || !HEX.test(sig)) {
+    throw new Failure("expired");
+  }
+  const key = await formKey(s);
+  if (!sameText(sig, await hmac(key, `${issued}.${nonce}`))) throw new Failure("expired");
+  const age = deps.now().getTime() - Number(issued);
+  if (age > FORM_TOKEN_MAX_AGE_MS) throw new Failure("expired");
+  if (age < MIN_FILL_MS) {
+    const f = new Failure("too_fast");
+    f.retryAfter = Math.max(1, Math.ceil((MIN_FILL_MS - age) / 1000));
+    throw f;
+  }
+  const usedKey = `book:used:${await hmac(key, `used:${nonce}`)}`;
+  if (await s.caps.get(usedKey)) throw new Failure("expired");
+  return usedKey;
 }
 
 // ---- The three routes --------------------------------------------------------------------------------------------
@@ -306,8 +369,11 @@ async function run(route: Route, deps: Deps, work: (status: Status) => Promise<{
     return reply(r.status, r.body);
   } catch (e) {
     const f = e instanceof Failure ? e : new Failure("unavailable", status.last);
-    deps.log({ route, outcome: f.code, graphStatus: f.graphStatus ?? status.last, stage: status.stage, ms: Date.now() - began });
-    return reply(ERROR_STATUS[f.code], f.fields ? { code: f.code, fields: f.fields } : { code: f.code });
+    deps.log({ route, outcome: f.outcome ?? f.code, graphStatus: f.graphStatus ?? status.last, stage: status.stage, ms: Date.now() - began });
+    const body: { code: ErrorCode; fields?: string[]; retryAfter?: number } = { code: f.code };
+    if (f.fields) body.fields = f.fields;
+    if (f.retryAfter !== undefined) body.retryAfter = f.retryAfter;
+    return reply(ERROR_STATUS[f.code], body);
   }
 }
 
@@ -326,7 +392,7 @@ export function handleSlots(request: Request, env: Env, deps: Deps = defaultDeps
     }
     const data = await setup(s, deps, status);
     const starts = offeredStarts(from, deps.now(), data.rules, await staffTimes(s, deps, status, data, from));
-    return { status: 200, body: { days: toDays(from, starts) }, outcome: "ok" };
+    return { status: 200, body: { days: toDays(from, starts), formToken: await issueFormToken(s, deps.now()) }, outcome: "ok" };
   });
 }
 
@@ -356,20 +422,45 @@ export function handleBook(request: Request, env: Env, deps: Deps = defaultDeps(
     let body: unknown;
     try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { throw new Failure("invalid", null, ["body"]); }
 
+    // DEC-412: the hidden field, first and on either path. Only robots fill it in; never a pretend success.
+    status.stage = "honeypot";
+    const trap = (body as { leaveBlank?: unknown } | null)?.leaveBlank;
+    if (typeof trap === "string" && trap !== "") throw new Failure("check_failed");
+    status.stage = null;
+
     // Validation first (no outside call), so a mistake does not use up the visitor's single-use Turnstile token.
     const data = await setup(s, deps, status);
     const fields = invalidFields(body, data.questions);
     if (fields.length) throw new Failure("invalid", null, fields);
     const b = body as BookingRequest;
 
+    // With a Turnstile token: it must pass (a failure never falls back). Without one, or if Cloudflare cannot check
+    // it: the basic path (DEC-412).
     const ip = request.headers.get("cf-connecting-ip");
-    status.stage = "turnstile";
-    if (!(await turnstileOk(s, deps, b.turnstileToken, ip))) throw new Failure("turnstile_failed");
+    let path: "turnstile" | "basic" | "verify_down" = "basic";
+    if (b.turnstileToken !== undefined) {
+      status.stage = "turnstile";
+      const verdict = await turnstileCheck(s, deps, b.turnstileToken, ip);
+      if (verdict === "failed") throw new Failure("turnstile_failed");
+      path = verdict === "ok" ? "turnstile" : "verify_down";
+    }
+    let usedKey: string | null = null;
+    if (path !== "turnstile") {
+      status.stage = "form_token";
+      usedKey = await checkFormToken(s, deps, b.formToken);
+    }
     status.stage = "caps";
 
-    const counters = await capKeys(s, deps, b.email, ip);
+    const counters = await capKeys(s, deps, b.email, ip, path !== "turnstile");
     const counts = await Promise.all(counters.map(async (c) => Number((await s.caps.get(c.key)) ?? "0") || 0));
-    if (counters.some((c, i) => counts[i] >= c.limit)) throw new Failure("rate_limited");
+    if (counters.some((c, i) => !c.basic && counts[i] >= c.limit)) throw new Failure("rate_limited");
+    if (counters.some((c, i) => c.basic && counts[i] >= c.limit)) {
+      const f = new Failure("rate_limited");
+      f.outcome = "rate_limited_basic";
+      throw f;
+    }
+    // A form token books once. Marked before Microsoft is asked, so a quick replay cannot slip in meanwhile.
+    if (usedKey) await s.caps.put(usedKey, "1", { expirationTtl: Math.ceil(FORM_TOKEN_MAX_AGE_MS / 1000) });
 
     // The time must be one the function itself offers now, for that UK day.
     const startMs = Date.parse(b.start);
@@ -418,6 +509,7 @@ export function handleBook(request: Request, env: Env, deps: Deps = defaultDeps(
 
     await Promise.all(counters.map((c, i) => s.caps.put(c.key, String(counts[i] + 1), { expirationTtl: DAY_SECONDS })));
     const at = new Date(startMs);
-    return { status: 201, body: { reference: await referenceFor(created.body.id), start: ukIso(at), label: ukBookingLabel(at) }, outcome: "booked" };
+    const outcome: Outcome = path === "turnstile" ? "booked" : path === "basic" ? "booked_basic" : "booked_verify_down";
+    return { status: 201, body: { reference: await referenceFor(created.body.id), start: ukIso(at), label: ukBookingLabel(at) }, outcome };
   });
 }

@@ -4,7 +4,7 @@ import { FounderProfile } from "~/components/founder-profile";
 import { HeroPanel } from "~/components/hero-panel";
 import { KeyValueList } from "~/components/key-value-list";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Opener, Plate } from "~/components/plates";
 import { founder } from "~/lib/authors";
 import { seoMetadata } from "~/lib/seo";
@@ -48,7 +48,7 @@ export default function About() {
   return (
     <main id="main">
       <PageMotion />
-      <PageHero
+      <PageOpen
         label="About"
         title="About Ignova"
         lede={
@@ -67,7 +67,7 @@ export default function About() {
           </>
         }
         aside={
-          <HeroPanel title="In short">
+          <HeroPanel light title="In short">
             <KeyValueList items={IN_SHORT} />
           </HeroPanel>
         }

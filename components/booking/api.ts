@@ -12,7 +12,10 @@ import {
 /** What a call to the booking function comes to: its answer, a refusal with its code, or "failed" (network, timeout, nonsense). */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: BookingError | "failed" };
 
-const CODES: readonly ErrorCode[] = ["slot_taken", "turnstile_failed", "invalid", "rate_limited", "unavailable", "not_configured"];
+const CODES: readonly ErrorCode[] = [
+  "slot_taken", "turnstile_failed", "invalid", "rate_limited", "unavailable", "not_configured",
+  "expired", "too_fast", "check_failed",
+];
 
 /**
  * One call to /api/book*, given up after CLIENT_TIMEOUT_MS (the contract). Any answer that is not the contract's
@@ -27,8 +30,11 @@ async function call<T>(path: string, init: RequestInit, good: number, valid: (bo
     if (res.status === good && valid(body)) return { ok: true, value: body };
     const code = (body as { code?: unknown } | null)?.code;
     if (typeof code === "string" && (CODES as readonly string[]).includes(code)) {
-      const fields = (body as { fields?: unknown }).fields;
-      return { ok: false, error: { code: code as ErrorCode, fields: Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string") : undefined } };
+      const { fields, retryAfter } = body as { fields?: unknown; retryAfter?: unknown };
+      const error: BookingError = { code: code as ErrorCode, fields: Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string") : undefined };
+      // too_fast (DEC-412) says how many seconds to wait; the form waits at least one.
+      if (typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter >= 0) error.retryAfter = retryAfter;
+      return { ok: false, error };
     }
     return { ok: false, error: "failed" };
   } catch {
@@ -39,7 +45,7 @@ async function call<T>(path: string, init: RequestInit, good: number, valid: (bo
 }
 
 const isObject = (b: unknown): b is Record<string, unknown> => typeof b === "object" && b !== null && !Array.isArray(b);
-const isSlots = (b: unknown): b is SlotsResponse => isObject(b) && Array.isArray(b.days) && b.days.length > 0;
+const isSlots = (b: unknown): b is SlotsResponse => isObject(b) && Array.isArray(b.days) && b.days.length > 0 && typeof b.formToken === "string";
 const isQuestions = (b: unknown): b is QuestionsResponse => isObject(b) && Array.isArray(b.questions);
 const isBooked = (b: unknown): b is BookingResponse => isObject(b) && typeof b.reference === "string" && typeof b.start === "string" && typeof b.label === "string";
 

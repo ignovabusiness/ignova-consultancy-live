@@ -6,7 +6,7 @@ import { ArticleCard, CardGrid } from "~/components/insights/article-card";
 import { InsightsSearch } from "~/components/insights/insights-search";
 import { CategoryChips, EmptyState, JsonLd } from "~/components/insights/parts";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { Label, Plate } from "~/components/plates";
 import { categories } from "~/lib/categories";
 import { articles, closeFor, FEED_PATH, featuredArticle, INSIGHTS_PATH, ogImagePath, OG_SIZE, SEARCH_INDEX_PATH } from "~/lib/insights";
@@ -42,7 +42,7 @@ export default function Insights() {
       <JsonLd data={blogLd(list)} />
       {list.length === 0 ? (
         <>
-          <PageHero {...HERO} buttons={false} note={false} />
+          <PageOpen {...HERO} buttons={false} note={false} />
           <Plate theme="grey" id="articles">
             <div className="wrap insights-list">
               <EmptyState

@@ -4,7 +4,7 @@ import { createFakeBookingApi, type FakeScenario } from "../lib/booking-fake";
 import { expectNoOverflow, watch } from "./helpers";
 import { REAL } from "./urls";
 
-// The booking form on /book/ (DEC-409, design a4697e4f), against the contract's fake (lib/booking-fake.ts) answered by
+// The booking form on /book/ (DEC-409, design a4697e4f; DEC-411 and DEC-412, design a01a772c), against the contract's fake (lib/booking-fake.ts) answered by
 // the browser itself, and a stand-in for Cloudflare Turnstile's script: no request leaves the machine. The real build
 // carries Turnstile's always-pass test site key (playwright.config.ts). The live widget is the Lead's check after
 // release, not this file's.
@@ -23,8 +23,11 @@ type Setup = {
   slotsAgainDelayMs?: number;
   /** Answer POST /api/book this late. */
   bookDelayMs?: number;
-  /** "missing": the script fails to load; "slow": it arrives after the form's 10-second limit. */
-  turnstile?: "pass" | "fail" | "missing" | "slow";
+  /**
+   * "missing": the script fails to load (a blocker: the basic path); "slow": it arrives after the form's 10-second
+   * limit; "hang": it loads, but the check never gives a token.
+   */
+  turnstile?: "pass" | "fail" | "missing" | "slow" | "hang";
 };
 
 /** Answers /api/book* with the fake, a scenario per address, and Turnstile's script with a stand-in. */
@@ -33,6 +36,12 @@ async function open(page: Page, setup: Setup = {}) {
   const cloudflare: string[] = [];
   await page.clock.setFixedTime(NOW);
   let slotCalls = 0;
+  // One fake per scenario for the page's life, so its state holds across calls (a refusal once, the form tokens' count).
+  const fakes = new Map<FakeScenario, ReturnType<typeof createFakeBookingApi>>();
+  const fake = (scenario: FakeScenario) => {
+    if (!fakes.has(scenario)) fakes.set(scenario, createFakeBookingApi(scenario, () => NOW));
+    return fakes.get(scenario)!;
+  };
   await page.route("**/api/book**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -42,7 +51,7 @@ async function open(page: Page, setup: Setup = {}) {
     if (again && setup.slotsAgainDelayMs) await new Promise((r) => setTimeout(r, setup.slotsAgainDelayMs));
     if (req.method() === "POST") posts.push(JSON.parse(req.postData() ?? "{}"));
     if (req.method() === "POST" && setup.bookDelayMs) await new Promise((r) => setTimeout(r, setup.bookDelayMs));
-    const res = await createFakeBookingApi(scenario, () => NOW)(new Request(req.url(), { method: req.method(), body: req.postData() ?? undefined }));
+    const res = await fake(scenario)(new Request(req.url(), { method: req.method(), body: req.postData() ?? undefined }));
     // A request the form gave up on (the timeout test) can no longer be answered.
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() }).catch(() => {});
   });
@@ -50,31 +59,37 @@ async function open(page: Page, setup: Setup = {}) {
     cloudflare.push(route.request().url());
     if (setup.turnstile === "missing") return route.abort();
     if (setup.turnstile === "slow") await new Promise((r) => setTimeout(r, 11_000));
-    const mode = setup.turnstile === "fail" ? "fail" : "pass";
+    const mode = setup.turnstile === "fail" || setup.turnstile === "hang" ? setup.turnstile : "pass";
     await route.fulfill({ contentType: "text/javascript", body: turnstileStub(mode) }).catch(() => {});
   });
   await page.goto(`${REAL}/book/`);
   return { posts, cloudflare };
 }
 
-/** Turnstile's API, as far as the form uses it: execute() hands back a dummy token, or fails. Resets are counted. */
-const turnstileStub = (mode: "pass" | "fail") => `
+/** Turnstile's API, as far as the form uses it: execute() hands back a dummy token, fails, or never answers. Resets are counted. */
+const turnstileStub = (mode: "pass" | "fail" | "hang") => `
   window.__ts = { resets: 0, rendered: null };
   window.turnstile = {
     render(el, o) { window.__ts.rendered = { sitekey: o.sitekey, appearance: o.appearance, execution: o.execution }; window.__ts.o = o; return "w1"; },
-    execute() { const o = window.__ts.o; setTimeout(() => ${mode === "fail" ? 'o["error-callback"]()' : 'o.callback("dummy-token")'}, 10); },
+    execute() { const o = window.__ts.o; ${mode === "hang" ? "" : `setTimeout(() => ${mode === "fail" ? 'o["error-callback"]()' : 'o.callback("dummy-token")'}, 10);`} },
     reset() { window.__ts.resets += 1; },
     remove() {},
   };`;
 
 const form = (page: Page) => page.locator("#booking");
-/** The fallback: the booking section is hidden, holding only its empty status region (S3), and no form. */
-async function expectNoForm(page: Page, timeout?: number) {
-  await expect(page.locator("#booking")).toBeHidden({ timeout });
-  await expect(page.locator("#booking .bk-form, #booking .bk-done")).toHaveCount(0);
+const fallback = (page: Page) => page.locator("#booking .bk-fallback");
+/** The fallback, in the form's place (design a01a772c, (d)): one heading, one sentence, and no form. */
+async function expectFallback(page: Page, timeout?: number) {
+  await expect(fallback(page)).toBeVisible({ timeout });
+  await expect(fallback(page).locator("h2")).toHaveText("Online booking isn't available right now");
+  await expect(fallback(page)).toContainText(FALLBACK);
+  await expect(page.locator("#booking form, #booking .bk-done, #booking .bk-steps")).toHaveCount(0);
 }
 const heading = (page: Page) => page.locator("#bk-h2");
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.id ?? "");
+
+/** The one sentence of the fallback, in this build, which has no Microsoft Bookings address. */
+const FALLBACK = "Email hello@ignova.co.uk and we'll send you a time.";
 
 /** Step 1: Thursday 10 December, 10:00. */
 async function chooseTime(page: Page) {
@@ -103,21 +118,34 @@ test("books a time in three steps, and the page says so", async ({ page }) => {
   const problems = await watch(page);
   const { posts } = await open(page);
 
-  // The panel leads to the form, which takes focus.
-  const panel = page.locator("aside.hero-panel");
-  await expect(panel.getByRole("link", { name: "Choose a date and time" })).toBeVisible();
-  await expect(panel).toContainText("Pick a day and a 30-minute time, tell us a little about your organisation, and confirm. It takes a minute or two.");
-  await expect(panel.locator(".btn")).toHaveCount(1);
-  await panel.getByRole("link", { name: "Choose a date and time" }).click();
-  await expect.poll(() => focused(page)).toBe("bk-h2");
+  // The white opener, then the form straight away, with no "Book online" label over the steps (C1).
+  await expect(page.locator(".page-open.book h1")).toHaveText("A free 30-minute consultation about one of your services or processes");
+  await expect(page.locator(".page-open.book .btn")).toHaveCount(0);
+  await expect(page.locator("aside.hero-panel")).toHaveCount(0);
   await expect(heading(page)).toHaveText("Choose a date and time");
+  await expect(form(page)).not.toContainText("Book online");
+  await expect(form(page).locator("form.bk-step")).not.toHaveAttribute("action"); // nothing for the browser to send to
+  await expect(form(page).locator("form.bk-step")).toHaveAttribute("method", "post");
   await expect(form(page).locator(".bk-steps [aria-current=step]")).toContainText("Date and time");
-  await expect(form(page).locator(".bk-side")).toContainText("Choose a day, then a time.");
+
+  // The hidden field (DEC-412): out of sight, out of the tab order, hidden from screen readers, never autofilled.
+  const hp = form(page).locator("#bk-hp");
+  await expect(hp).toHaveAttribute("tabindex", "-1");
+  await expect(hp).toHaveAttribute("autocomplete", "off");
+  await expect(hp).toHaveAttribute("name", "bk_hp_extra");
+  await expect(form(page).locator(".bk-hp")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.getByRole("textbox", { name: "Leave this empty" })).toHaveCount(0);
+  await expect(hp).not.toBeInViewport();
+
+  // The first day with free times is chosen on arrival, its times shown at once; the card says to choose a time (C2).
+  await expect(page.getByRole("radio", { name: "Monday 7 December 2026" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("group", { name: "Times on Monday 7 December, UK time (GMT)" })).toBeVisible();
+  await expect(form(page).locator(".bk-side dl")).toHaveText("DateMonday 7 December 2026");
+  await expect(form(page).locator(".bk-side")).toContainText("Choose a time.");
 
   // Step 1: the grid, then the day's times.
   await expect(page.getByRole("radiogroup", { name: /^December 2026: The next 14 days\./ })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Saturday 5 December 2026, no free times, today" })).toHaveAttribute("aria-disabled", "true");
-  await expect(form(page)).toContainText("Choose a day to see its free times.");
   await page.getByRole("radio", { name: "Thursday 10 December 2026" }).click();
   await expect(page.getByRole("group", { name: "Times on Thursday 10 December, UK time (GMT)" })).toBeVisible();
   await expect(form(page).locator("button.slot")).toHaveCount(16);
@@ -127,10 +155,11 @@ test("books a time in three steps, and the page says so", async ({ page }) => {
   await expect(form(page).locator(".bk-side")).toContainText("10:00 to 10:30, UK time (GMT)");
   await form(page).getByRole("button", { name: "Continue" }).click();
 
-  // Step 2: name and email first, then the questions in Bookings' order; one is optional, so no "every answer" line.
+  // Step 2: name and email first, then the questions by meaning (not Bookings' order); one is optional, so no "every
+  // answer" line.
   await expect(heading(page)).toHaveText("About you and your organisation");
   await expect.poll(() => focused(page)).toBe("bk-h2");
-  await expect(form(page).locator(".f > label")).toHaveText(["Name", "Email", "Organisation name", "Your job title", "Sector", "Organisation size (employees)", "Your department (optional)", "What would you like to discuss?"]);
+  await expect(form(page).locator(".f > label")).toHaveText(["Name", "Email", "Your job title", "Your department (optional)", "Organisation name", "Organisation size (employees)", "Sector", "What would you like to discuss?"]);
   await expect(form(page)).not.toContainText("Every answer is needed");
   await expect(page.getByLabel("What would you like to discuss?")).toHaveJSProperty("tagName", "TEXTAREA");
   await expect(page.getByLabel("Email", { exact: true })).toHaveAttribute("autocomplete", "email");
@@ -153,8 +182,8 @@ test("books a time in three steps, and the page says so", async ({ page }) => {
     "Job titleHead of Operations",
     "DepartmentNot answered",
     "OrganisationExample Logistics Ltd",
-    "SectorPublic sector",
     "Size50 to 249 employees",
+    "SectorPublic sector",
     "Our joiner process.\nNew starters wait a week for a laptop.",
   ]);
   await expect(form(page)).toContainText("Microsoft Bookings will send the confirmation, with the calendar invitation and the Teams link, to jane.smith@example.co.uk.");
@@ -163,14 +192,13 @@ test("books a time in three steps, and the page says so", async ({ page }) => {
     .toEqual({ sitekey: "1x00000000000000000000AA", appearance: "interaction-only", execution: "execute" });
   await form(page).getByRole("button", { name: "Confirm booking" }).click();
 
-  // Booked: the card takes focus, the panel says so too, and nothing invites a second booking.
+  // Booked: the card takes focus (it is not a status as well: C6), and nothing invites a second booking.
   await expect(page.locator("#bk-done-h2")).toHaveText("You're booked: Thursday 10 December, 10:00 to 10:30 UK time");
   await expect.poll(() => focused(page)).toBe("bk-done-h2");
   await expect(form(page).locator(".bk-done")).toContainText("Microsoft Bookings is sending a confirmation to jane.smith@example.co.uk");
+  await expect(form(page).locator(".bk-done")).not.toHaveAttribute("role");
   await expect(form(page).locator(".bk-steps")).toHaveCount(0);
-  await expect(panel).toHaveAccessibleName("Booked");
-  await expect(panel).toContainText("You're booked for Thursday 10 December, 10:00 to 10:30 UK time.");
-  await expect(panel.locator(".btn")).toHaveCount(0);
+  await expect(page.locator("main .btn.primary")).toHaveCount(0);
   await expect(form(page).getByRole("link", { name: "Explore our services" })).toHaveAttribute("href", "/services/");
 
   expect(posts).toEqual([
@@ -180,6 +208,8 @@ test("books a time in three steps, and the page says so", async ({ page }) => {
       email: "jane.smith@example.co.uk",
       answers: { "q-organisation": "Example Logistics Ltd", "q-job-title": "Head of Operations", "q-sector": "Public sector", "q-size": "50 to 249", "q-discuss": "Our joiner process.\nNew starters wait a week for a laptop." },
       turnstileToken: "dummy-token",
+      formToken: "FAKE-FORM-1",
+      leaveBlank: "",
     },
   ]);
   expect(await problems()).toEqual([]);
@@ -224,10 +254,10 @@ test("step 2 lists what needs attention, each line leading to its field; the cho
   await expect(summary.locator("a")).toHaveText([
     "Enter your name",
     "Enter your work email address, like name@company.co.uk",
-    "Enter your organisation name",
     "Enter your job title",
-    "Choose your sector",
+    "Enter your organisation name",
     "Choose your organisation size",
+    "Choose your sector",
     "Tell us what you would like to discuss",
   ]);
   await expect(page.getByLabel("Email", { exact: true })).toHaveAttribute("aria-invalid", "true");
@@ -267,7 +297,8 @@ test("a time taken meanwhile sends the reader back to choose another, the answer
   await form(page).getByRole("button", { name: "Continue" }).click();
   await form(page).getByRole("button", { name: "Confirm booking" }).click();
   await expect(heading(page)).toHaveText("Choose a date and time");
-  await expect(form(page).getByRole("alert")).toContainText("That time has just gone. Please choose another.Your answers are saved.");
+  await expect(form(page).locator(".alert")).toHaveText("That time has just gone. Please choose another.Your answers are saved.");
+  await expect(page.locator("#bk-status")).toHaveText("That time has just gone. Please choose another. Your answers are saved.");
   await expect(page.getByRole("radio", { name: "10:00 to 10:30" })).toHaveAttribute("aria-checked", "false");
   await page.getByRole("radio", { name: "11:00 to 11:30" }).click();
   await form(page).getByRole("button", { name: "Continue" }).click();
@@ -315,9 +346,9 @@ test("each Edit button opens its step at the group's first field, not the headin
 });
 
 test("one polite status region, there from the first render, reads out the times loading and missing (S3)", async ({ page }) => {
-  // The server HTML already has it, hidden with its section until the form starts.
+  // The server HTML already has it, before the fallback the section holds until the form starts.
   const served = await (await page.request.get(`${REAL}/book/`)).text();
-  expect(served).toContain('<section class="plate white bk" id="booking" hidden=""><div class="visually-hidden" role="status" id="bk-status"></div></section>');
+  expect(served).toContain('<section class="plate white bk" id="booking"><div class="visually-hidden" role="status" id="bk-status"></div><div class="wrap"><div class="bk-grid"><div class="bk-form bk-fallback">');
 
   await open(page, { book: "slot_taken", slotsAgain: "no_times", slotsAgainDelayMs: 1500 });
   const status = page.locator("#booking [role=status]");
@@ -332,23 +363,20 @@ test("one polite status region, there from the first render, reads out the times
   // The time has gone: the times reload (slowly), then the day turns out to have none left.
   await expect(status).toHaveText("Checking free times for Thursday 10 December…");
   await expect(form(page).locator(".times .live")).toHaveText("Checking free times for Thursday 10 December…");
-  await expect(status).toHaveText("No free times on Thursday 10 December. Please choose another day.");
+  await expect(status).toHaveText("That time has just gone. Please choose another. Your answers are saved. No free times on Thursday 10 December. Please choose another day.");
   await expect(form(page).locator(".empty-times")).toHaveText("No free times on Thursday 10 December. Please choose another day.");
 });
 
 test("while the questions and times load, the page says so, and never shows the fallback (BUG-304)", async ({ page }) => {
   await open(page, { slotsDelayMs: 4000 }); // the 3002 harness's "slow" mode
-  const panel = page.locator("aside.hero-panel");
-  await expect(form(page)).toBeVisible();
   await expect(form(page).locator(".bk-loading .live")).toHaveText("Checking free times…");
   await expect(page.locator("#bk-status")).toHaveText("Checking free times…");
-  await expect(panel).toContainText("Pick a day and a 30-minute time");
-  await expect(panel).not.toContainText("Online booking opens soon");
-  await expect(panel.locator('.btn[href^="mailto:"]')).toHaveCount(0);
+  await expect(fallback(page)).toHaveCount(0);
+  await expect(page.locator('main .btn[href^="mailto:"]')).toHaveCount(0);
   // Then the form, with the status region quiet again.
   await expect(page.getByRole("radiogroup", { name: /^December 2026/ })).toBeVisible({ timeout: 8000 });
   await expect(page.locator("#bk-status")).toHaveText("");
-  await expect(panel).not.toContainText("Online booking opens soon");
+  await expect(fallback(page)).toHaveCount(0);
 });
 
 test("Confirm keeps focus while booking, and has it back after \"Please try again.\" (BUG-303)", async ({ page }) => {
@@ -372,14 +400,16 @@ test("Confirm keeps focus while booking, and has it back after \"Please try agai
   expect(posts).toHaveLength(1);
 });
 
-test("after a check Cloudflare cannot complete, focus is back on Confirm (BUG-303)", async ({ page }) => {
-  await open(page, { turnstile: "fail" });
+test("a check Cloudflare reports as failing in the browser books without it (DEC-412, option A), the widget reset", async ({ page }) => {
+  const { posts } = await open(page, { turnstile: "fail" });
   await chooseTime(page);
   await answer(page);
   await form(page).getByRole("button", { name: "Continue" }).click();
   await form(page).locator("#bk-confirm").click();
-  await expect(form(page).locator(".ts [role=alert]")).toHaveText("Please try again.");
-  await expect.poll(() => focused(page)).toBe("bk-confirm");
+  await expect(page.locator("#bk-done-h2")).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).not.toHaveProperty("turnstileToken");
+  expect(await page.evaluate(() => (window as unknown as { __ts: { resets: number } }).__ts.resets)).toBe(1);
 });
 
 test("a failed bot check says to try again and resets the check", async ({ page }) => {
@@ -394,18 +424,6 @@ test("a failed bot check says to try again and resets the check", async ({ page 
   expect(await page.evaluate(() => (window as unknown as { __ts: { resets: number } }).__ts.resets)).toBe(1);
 });
 
-test("a check Cloudflare cannot complete says to try again, without sending anything", async ({ page }) => {
-  const { posts } = await open(page, { turnstile: "fail" });
-  await chooseTime(page);
-  await answer(page);
-  await form(page).getByRole("button", { name: "Continue" }).click();
-  await form(page).getByRole("button", { name: "Confirm booking" }).click();
-  await expect(form(page).locator(".ts [role=alert]")).toHaveText("Please try again.");
-  expect(posts).toHaveLength(0);
-});
-
-const FALLBACK = "Online booking opens soon. Until then, email hello@ignova.co.uk and we will send you a time.";
-
 for (const [name, setup] of [
   ["the preview has no settings (not_configured)", { questions: "not_configured", slots: "not_configured" }],
   ["Microsoft does not answer (unavailable)", { slots: "unavailable" }],
@@ -413,8 +431,8 @@ for (const [name, setup] of [
   test(`shows the email fallback when ${name}`, async ({ page }) => {
     const { cloudflare } = await open(page, setup);
     await page.waitForLoadState("networkidle");
-    await expectNoForm(page);
-    await expect(page.locator("aside.hero-panel")).toContainText(FALLBACK);
+    await expectFallback(page);
+    await expect(fallback(page).locator(".btn")).toHaveText(["Email us for a time"]);
     expect(cloudflare).toEqual([]);
   });
 }
@@ -439,45 +457,119 @@ test("fetches Turnstile's script only on step 3, so only a reader who is booking
   expect(cloudflare).toHaveLength(1);
 });
 
+test("with Cloudflare blocked, the booking goes without the check: the basic path (DEC-412, option A)", async ({ page }) => {
+  const problems = await watch(page);
+  const { posts, cloudflare } = await open(page, { turnstile: "missing" });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await expect(heading(page)).toHaveText("Check and confirm");
+  await expect.poll(() => cloudflare.length).toBe(1);
+  // Nothing different is shown: the check's area goes, and Confirm books.
+  await expect(form(page).locator(".ts")).toHaveCount(0);
+  await expect(fallback(page)).toHaveCount(0);
+  await form(page).getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page.locator("#bk-done-h2")).toHaveText("You're booked: Thursday 10 December, 10:00 to 10:30 UK time");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).not.toHaveProperty("turnstileToken");
+  expect(posts[0]).toEqual(expect.objectContaining({ formToken: "FAKE-FORM-1", leaveBlank: "", start: "2026-12-10T10:00:00+00:00" }));
+  expect((await problems()).filter((p) => !p.includes("challenges.cloudflare.com"))).toEqual([]);
+});
+
 for (const [name, turnstile] of [
-  ["does not load", "missing"],
-  ["takes longer than 10 seconds", "slow"],
+  ["its script is still loading after 10 seconds", "slow"],
+  ["the check gives no token in 10 seconds", "hang"],
 ] as const) {
-  test(`gives way to the email fallback on step 3 when Turnstile's script ${name}`, async ({ page }) => {
+  test(`Confirm says "Booking…" until it gives up on Cloudflare, then books without it, when ${name}`, async ({ page }) => {
     test.setTimeout(45_000);
-    const { posts, cloudflare } = await open(page, { turnstile });
+    const { posts } = await open(page, { turnstile });
     await chooseTime(page);
     await answer(page);
-    expect(cloudflare).toEqual([]);
     await form(page).getByRole("button", { name: "Continue" }).click();
-    // Step 3 asks for the script (a failed load can replace step 3 before its heading could be read).
-    await expect.poll(() => cloudflare.length).toBe(1);
-    await expectNoForm(page, 15_000);
-    await expect(page.locator("aside.hero-panel")).toContainText(FALLBACK);
-    await expect.poll(() => focused(page)).toBe("hero-panel-title");
-    expect(posts).toHaveLength(0);
+    const confirm = form(page).locator("#bk-confirm");
+    await confirm.click();
+    await expect(confirm).toHaveText("Booking…");
+    await expect(page.locator("#bk-status")).toHaveText("Booking…");
+    await page.waitForTimeout(8_000);
+    expect(posts).toHaveLength(0); // still waiting for Cloudflare
+    await expect(confirm).toHaveText("Booking…");
+    await expect(page.locator("#bk-done-h2")).toBeVisible({ timeout: 6_000 });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).not.toHaveProperty("turnstileToken");
+    expect(posts[0]).toEqual(expect.objectContaining({ formToken: "FAKE-FORM-1" }));
   });
 }
+
+test("sent too soon on the basic path, the form waits as told and sends again, still \"Booking…\" (too_fast)", async ({ page }) => {
+  const { posts } = await open(page, { turnstile: "missing", book: "too_fast" });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  const confirm = form(page).locator("#bk-confirm");
+  await confirm.click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(confirm).toHaveText("Booking…");
+  await expect(page.locator("#bk-status")).toHaveText("Booking…");
+  await expect(page.locator("#bk-done-h2")).toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+});
+
+test("an expired form token brings back the times, refreshed, with the answers kept (expired)", async ({ page }) => {
+  const { posts } = await open(page, { turnstile: "missing", book: "expired" });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await form(page).getByRole("button", { name: "Confirm booking" }).click();
+  await expect(heading(page)).toHaveText("Choose a date and time");
+  await expect(form(page).locator(".alert")).toHaveText("The free times have been refreshedPlease choose your time again. Your answers are saved.");
+  await expect(form(page).locator(".alert")).not.toHaveAttribute("role");
+  await expect(page.locator("#bk-status")).toHaveText("The free times have been refreshed Please choose your time again. Your answers are saved.");
+  await expect(page.getByRole("radio", { name: "10:00 to 10:30" })).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("radio", { name: "10:00 to 10:30" }).click();
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("Organisation name")).toHaveValue("Example Logistics Ltd");
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await form(page).getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page.locator("#bk-done-h2")).toBeVisible();
+  // The reloaded times brought a new form token, which the second booking sends.
+  expect(posts.map((p) => p.formToken)).toEqual(["FAKE-FORM-1", "FAKE-FORM-2"]);
+});
+
+test("a filled-in hidden field gives way to the fallback, never \"Booked\" (check_failed); its email names the time (C5)", async ({ page }) => {
+  const { posts } = await open(page, { turnstile: "missing" });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).locator("#bk-hp").fill("https://spam.example", { force: true });
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await form(page).getByRole("button", { name: "Confirm booking" }).click();
+  await expectFallback(page);
+  await expect(page.locator("#bk-done-h2")).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBe("bk-h2");
+  const mailto = "mailto:hello@ignova.co.uk?subject=Booking%20request%3A%20Thursday%2010%20December%2C%2010%3A00";
+  await expect(fallback(page).locator(".btn")).toHaveAttribute("href", mailto);
+  await expect(fallback(page).locator("a.link").first()).toHaveAttribute("href", mailto);
+  expect(posts).toHaveLength(1);
+  expect(posts[0].leaveBlank).toBe("https://spam.example");
+});
 
 test("shows the email fallback when the times take longer than 10 seconds", async ({ page }) => {
   test.setTimeout(45_000);
   await open(page, { slotsDelayMs: 11_000 });
   // Had the form waited, the times would have arrived at 11 seconds and the form with them.
   await page.waitForTimeout(12_500);
-  await expectNoForm(page);
-  await expect(page.locator("aside.hero-panel")).toContainText(FALLBACK);
+  await expectFallback(page);
 });
 
 for (const code of ["rate_limited", "unavailable"] as const) {
-  test(`gives way to the email fallback when the booking is refused with ${code}, focus on the panel`, async ({ page }) => {
+  test(`gives way to the email fallback when the booking is refused with ${code}, focus on its heading`, async ({ page }) => {
     await open(page, { book: code });
     await chooseTime(page);
     await answer(page);
     await form(page).getByRole("button", { name: "Continue" }).click();
     await form(page).getByRole("button", { name: "Confirm booking" }).click();
-    await expectNoForm(page);
-    await expect(page.locator("aside.hero-panel")).toContainText(FALLBACK);
-    await expect.poll(() => focused(page)).toBe("hero-panel-title");
+    await expectFallback(page);
+    await expect.poll(() => focused(page)).toBe("bk-h2");
   });
 }
 
@@ -516,6 +608,20 @@ test.describe("on a phone", () => {
     await expectNoOverflow(page, "/book/ step 3");
     const width = await form(page).getByRole("button", { name: "Confirm booking" }).evaluate((e) => e.getBoundingClientRect().width);
     expect(width).toBeGreaterThan(300);
+  });
+});
+
+test.describe("on a small phone, 375 by 667", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+  test("the day grid fits the screen below the sticky header (C1), and nothing scrolls sideways", async ({ page }) => {
+    await open(page);
+    const grid = page.locator("#booking .day-grid");
+    await expect(grid).toBeVisible();
+    const header = (await page.locator("header").first().boundingBox())!.height;
+    const box = (await grid.boundingBox())!;
+    expect(box.height).toBeLessThanOrEqual(667 - header);
+    expect(box.width).toBeLessThanOrEqual(375);
+    await expectNoOverflow(page, "/book/ step 1 at 375");
   });
 });
 

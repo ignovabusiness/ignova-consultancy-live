@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { HeroPanel } from "~/components/hero-panel";
 import { PageMotion } from "~/components/motion";
-import { PageHero } from "~/components/page-hero";
+import { PageOpen } from "~/components/page-open";
 import { seoMetadata } from "~/lib/seo";
 import { HELLO_EMAIL, PRIVACY_EMAIL } from "~/lib/site";
 import "./contact.css";
@@ -22,7 +22,7 @@ export default function Contact() {
   return (
     <main id="main">
       <PageMotion />
-      <PageHero
+      <PageOpen
         label="Contact"
         title="Talk to Ignova"
         lede="To contact an IT Service Management (ITSM) consultant, the quickest way is a free 30-minute consultation: a call over Teams at a time you choose. Or write to us and we reply by email."
@@ -43,7 +43,7 @@ export default function Contact() {
           </p>
         }
         aside={
-          <HeroPanel title="Write to us" className="write">
+          <HeroPanel light title="Write to us" className="write">
             <p className="small">Email</p>
             <p className="email-line">
               <a className="email" href={`mailto:${HELLO_EMAIL}`}>

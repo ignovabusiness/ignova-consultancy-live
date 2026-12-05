@@ -1,24 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChoiceSelect } from "~/components/choice-select";
 import { DayGrid, type GridDay } from "~/components/day-grid";
-import { HeroPanel } from "~/components/hero-panel";
 import { Label } from "~/components/plates";
 import { TimeSlots, type TimeSlot } from "~/components/time-slots";
 import {
   EMAIL_MAX,
   NAME_MAX,
   SLOT_MINUTES,
+  TURNSTILE_GIVE_UP_MS,
   invalidFields,
   showsFallback,
   ukDayLabel,
   ukIso,
   ukOffset,
   ukTimeLabel,
+  type BookingRequest,
   type BookingResponse,
   type Question,
+  type QuestionKey,
   type SlotDay,
 } from "~/lib/booking-contract";
 import { BOOKING_URL, HELLO_EMAIL } from "~/lib/site";
@@ -28,14 +30,14 @@ import "./booking.css";
 import { EMAIL_FIELD, KNOWN, NAME_FIELD, W, questionError, questionLabel, sizeText, type Group } from "./words";
 
 /**
- * The Book page's online booking (DEC-409, design a4697e4f): the hero panel and the #booking section, sharing one
- * state. The page's server HTML is the email fallback, so a reader without JavaScript, or a build without a Turnstile
- * site key, never sees a form that cannot work. With a key, the form starts once the questions and the 14 days have
- * arrived. Turnstile's script is fetched only on step 3, the only point at which Turnstile writes its one item to the
- * browser's storage (the Product Manager, DEC-409 tier 2); the form itself stores nothing. Any failure on the way, or
- * later a refusal that means the function cannot book (contract: showsFallback), a network error, the client timeout
- * or Turnstile's script not arriving, puts the fallback back. The section takes no motion: motion only finds what is
- * on the page when it starts.
+ * The Book page's online booking (DEC-409, design a4697e4f; DEC-411/412, design a01a772c): the #booking section, the
+ * page itself under its white opener. Its server HTML is the fallback ("Online booking isn't available right now", in
+ * the form's place), so a reader without JavaScript, or a build without a Turnstile site key, never sees a form that
+ * cannot work. With a key, the loading state replaces it at once (BUG-304), and the form starts once the questions and
+ * the 14 days have arrived, with the first free day chosen. Turnstile's script is fetched only on step 3 (DEC-409 tier
+ * 2); when it cannot load, errs, or gives no token within TURNSTILE_GIVE_UP_MS, the booking goes without a token
+ * (DEC-412, option A: nothing different is shown), and the server's own checks take its place. The form keeps the
+ * server's form token in memory only and stores nothing. The section takes no motion.
  */
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
@@ -43,30 +45,134 @@ const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 /** "loading": the script runs and the questions and times are on their way (BUG-304); the fallback only once a call fails. */
 type Phase = "fallback" | "loading" | "form" | "booked";
 type Step = 1 | 2 | 3;
-/** Where focus goes next: a heading, the error summary, the panel, the chosen (or first open) day, or a field by its id. */
-type Focus = "heading" | "summary" | "done" | "panel" | "day" | { id: string } | null;
-
-type State = {
-  phase: Phase;
-  days: SlotDay[];
-  questions: Question[];
-};
-
-const Ctx = createContext<{ state: State; setState: (s: Partial<State>) => void; booked: BookingResponse | null; setBooked: (b: BookingResponse) => void } | null>(null);
-const useBooking = () => {
-  const c = useContext(Ctx);
-  if (!c) throw new Error("BookingProvider is missing");
-  return c;
-};
+/** Where focus goes next: the step's heading, the error summary, the booked heading, the chosen day, or a field by its id. */
+type Focus = "heading" | "summary" | "done" | "day" | { id: string } | null;
+/** The alert over step 1: the time has just gone (slot_taken), or the times were refreshed (expired). */
+type Alert = "gone" | "refreshed" | null;
 
 /** Today in UK time, as YYYY-MM-DD: the first of the 14 days. */
 const ukToday = () => ukIso(new Date()).slice(0, 10);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How many times the form waits and sends again after too_fast before it gives way to the fallback. */
+const MAX_RESENDS = 3;
 
-/** Wraps the Book page so the panel and the section share the booking. */
-export function BookingProvider({ children }: { children: ReactNode }) {
-  const [state, set] = useState<State>({ phase: "fallback", days: [], questions: [] });
+/**
+ * The questions in the order of their meaning, not Bookings' (the PM on the UX Consultant's S1, design a01a772c): your
+ * job title and department, your organisation's name, size and sector, any question the form does not know, then what
+ * to discuss last. Name and email come before them all.
+ */
+const RANK: Record<QuestionKey, number> = { job_title: 0, department: 1, organisation: 2, size: 3, sector: 4, discuss: 9 };
+export const byMeaning = (questions: Question[]) =>
+  questions
+    .map((q, i) => ({ q, i }))
+    .sort((a, b) => (a.q.key ? RANK[a.q.key] : 5) - (b.q.key ? RANK[b.q.key] : 5) || a.i - b.i)
+    .map(({ q }) => q);
+
+const endOf = (start: string) => ukTimeLabel(new Date(Date.parse(start) + SLOT_MINUTES * 60_000));
+const zoneOf = (instant: Date) => (ukOffset(instant) === "+01:00" ? "BST" : "GMT");
+const withYear = (day: SlotDay) => `${day.label} ${day.date.slice(0, 4)}`;
+
+/** The fallback's email address, with the chosen time as its subject once there is one (the UX Consultant's C5). */
+export function mailtoFor(start: string | null) {
+  if (!start) return `mailto:${HELLO_EMAIL}`;
+  const at = new Date(start);
+  return `mailto:${HELLO_EMAIL}?subject=${encodeURIComponent(W.subject(ukDayLabel(at), ukTimeLabel(at)))}`;
+}
+
+/**
+ * The fallback, in the form's place (design a01a772c, (d)): one heading and one sentence for every cause; email first,
+ * Microsoft's page second only when the build has its address; then Contact and the privacy sentence.
+ */
+export function Fallback({ start }: { start: string | null }) {
+  const mailto = mailtoFor(start);
+  const [before, after] = BOOKING_URL ? W.fallbackWithMicrosoft : W.fallbackEmailOnly;
+  return (
+    <div className="bk-grid">
+      <div className="bk-form bk-fallback">
+        <h2 id="bk-h2" tabIndex={-1}>
+          {W.fallbackHeading}
+        </h2>
+        <p id="bookings-note">
+          {before}
+          <a className="link" href={mailto}>
+            {HELLO_EMAIL}
+          </a>
+          {after}
+        </p>
+        <div className="actions">
+          <a className="btn primary" href={mailto}>
+            {W.fallbackEmail}
+          </a>
+          {BOOKING_URL && (
+            <a className="btn secondary" href={BOOKING_URL} target="_blank" rel="noreferrer" aria-describedby="bookings-note">
+              {W.fallbackMicrosoft}
+            </a>
+          )}
+        </div>
+        <p className="small">
+          Prefer to write first?{" "}
+          <Link className="link" href="/contact/">
+            Contact us
+          </Link>
+          .
+        </p>
+        <Privacy />
+      </div>
+    </div>
+  );
+}
+
+function Privacy() {
+  return (
+    <p className="small fine">
+      {W.formPrivacy}
+      <Link className="link" href="/privacy/">
+        privacy notice
+      </Link>
+      {W.formPrivacyEnd}
+    </p>
+  );
+}
+
+/** The Confirm button's id: focus stays on it while booking and comes back to it after "Please try again." (BUG-303). */
+const CONFIRM_ID = "bk-confirm";
+/** The hidden field only robots fill in (DEC-412): a name browsers do not autofill. */
+const HONEYPOT_ID = "bk-hp";
+
+/** A field's DOM id. */
+const fid = (id: string) => `bk-${id}`;
+
+type Errors = Record<string, string>;
+
+/** The #booking section: the fallback, the loading state, the three steps, then the booked card. */
+export function Booking() {
+  const [phase, setPhase] = useState<Phase>("fallback");
+  const [days, setDays] = useState<SlotDay[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  // The server's latest form token, kept in memory only (DEC-412): each /slots answer brings a new one.
+  const formToken = useRef("");
   const [booked, setBooked] = useState<BookingResponse | null>(null);
-  const setState = useCallback((s: Partial<State>) => set((old) => ({ ...old, ...s })), []);
+  const [step, setStep] = useState<Step>(1);
+  const [day, setDay] = useState<string | null>(null);
+  const [start, setStart] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const [alert, setAlert] = useState<Alert>(null);
+  const [noTime, setNoTime] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [leaveBlank, setLeaveBlank] = useState("");
+  const [errors, setErrors] = useState<Errors>({});
+  const [sending, setSending] = useState(false);
+  const [tsFailed, setTsFailed] = useState(false);
+  const [tsBlocked, setTsBlocked] = useState(false);
+  // Where focus goes after the next render; every request comes with a state change, so a render follows.
+  const focusNext = useRef<Focus>(null);
+  const setFocus = (f: Focus) => {
+    focusNext.current = f;
+  };
+  const widget = useRef<TurnstileWidget | null>(null);
+  // The widget once it is on the page, or null when Turnstile cannot load; Confirm waits for it.
+  const ready = useRef<Promise<TurnstileWidget | null> | null>(null);
+  const [holder, setHolder] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!SITE_KEY) return;
@@ -74,161 +180,23 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     void (async () => {
       // With the script running, the loading state replaces the server's fallback at once (BUG-304); the fallback
       // comes back only when a call fails or passes CLIENT_TIMEOUT_MS.
-      setState({ phase: "loading" });
+      setPhase("loading");
       const [q, s] = await Promise.all([getQuestions(), getSlots(ukToday())]);
       if (!live) return;
-      if (!q.ok || !s.ok) return setState({ phase: "fallback" });
-      setState({ phase: "form", questions: q.value.questions, days: s.value.days });
+      if (!q.ok || !s.ok) return setPhase("fallback");
+      formToken.current = s.value.formToken;
+      setQuestions(byMeaning(q.value.questions));
+      setDays(s.value.days);
+      setPhase("form");
     })();
     return () => {
       live = false;
     };
-  }, [setState]);
-
-  const value = useMemo(() => ({ state, setState, booked, setBooked }), [state, setState, booked]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
-
-/** The page's existing privacy sentence (main's words). */
-function PanelPrivacy() {
-  return (
-    <p className="small fine">
-      {"Your name, work email and the time you choose are held by Microsoft Bookings, in Ignova's own Microsoft 365, and used to run the call. The "}
-      <Link className="link" href="/privacy/">
-        privacy notice
-      </Link>{" "}
-      says so in its own section.
-    </p>
-  );
-}
-
-function ContactLine() {
-  return (
-    <p className="small">
-      Prefer to write first?{" "}
-      <Link className="link" href="/contact/">
-        Contact us
-      </Link>
-      .
-    </p>
-  );
-}
-
-const mailto = `mailto:${HELLO_EMAIL}`;
-
-/** The fallback's words and buttons: email first; Microsoft's page second, only when the build has its address. */
-function FallbackBody() {
-  return BOOKING_URL ? (
-    <>
-      <p className="small" id="bookings-note">
-        {"Our online booking isn't available right now. Email "}
-        <a className="link" href={mailto}>
-          {HELLO_EMAIL}
-        </a>
-        {" and we'll send you a time, or book on Microsoft's page (it opens on Microsoft Bookings, in a new tab)."}
-      </p>
-      <div className="actions">
-        <a className="btn primary" href={mailto}>
-          {W.fallbackEmail}
-        </a>
-        <a className="btn secondary on-dark" href={BOOKING_URL} target="_blank" rel="noreferrer" aria-describedby="bookings-note">
-          {W.fallbackMicrosoft}
-        </a>
-      </div>
-    </>
-  ) : (
-    <>
-      <p className="small">
-        Online booking opens soon. Until then, email{" "}
-        <a className="link" href={mailto}>
-          {HELLO_EMAIL}
-        </a>{" "}
-        and we will send you a time.
-      </p>
-      <a className="btn primary" href={mailto}>
-        {W.fallbackEmail}
-      </a>
-    </>
-  );
-}
-
-const endOf = (start: string) => ukTimeLabel(new Date(Date.parse(start) + SLOT_MINUTES * 60_000));
-const zoneOf = (instant: Date) => (ukOffset(instant) === "+01:00" ? "BST" : "GMT");
-const withYear = (day: SlotDay) => `${day.label} ${day.date.slice(0, 4)}`;
-
-/** The hero's "Choose a time" panel in its three states: the fallback (the server HTML), the way in, and booked. */
-export function BookingPanel() {
-  const { state, booked } = useBooking();
-  if (state.phase === "booked" && booked) {
-    const at = new Date(booked.start);
-    return (
-      <HeroPanel title={W.bookedLabel} className="book">
-        <p className="small">{W.bookedPanel(ukDayLabel(at), ukTimeLabel(at), endOf(booked.start))}</p>
-        <PanelPrivacy />
-      </HeroPanel>
-    );
-  }
-  return (
-    <HeroPanel title={W.panelTitle} className="book">
-      {state.phase === "form" || state.phase === "loading" ? (
-        <>
-          <p className="small">{W.panelText}</p>
-          <a
-            className="btn primary"
-            href="#booking"
-            data-forward
-            onClick={(e) => {
-              e.preventDefault();
-              document.getElementById("bk-h2")?.focus();
-            }}
-          >
-            {W.panelButton}
-          </a>
-        </>
-      ) : (
-        <FallbackBody />
-      )}
-      <ContactLine />
-      <PanelPrivacy />
-    </HeroPanel>
-  );
-}
-
-/** The Confirm button's id: focus comes back to it after "Please try again." (BUG-303). */
-const CONFIRM_ID = "bk-confirm";
-
-/** A field's DOM id. */
-const fid = (id: string) => `bk-${id}`;
-
-type Errors = Record<string, string>;
-
-/** The #booking section: the three steps, then the booked card. Nothing until the form can work. */
-export function BookingSection() {
-  const { state, setState, booked, setBooked } = useBooking();
-  const { phase, days, questions } = state;
-  const [step, setStep] = useState<Step>(1);
-  const [day, setDay] = useState<string | null>(null);
-  const [start, setStart] = useState<string | null>(null);
-  const [reloading, setReloading] = useState(false);
-  const [gone, setGone] = useState(false);
-  const [noTime, setNoTime] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [errors, setErrors] = useState<Errors>({});
-  const [sending, setSending] = useState(false);
-  const [tsFailed, setTsFailed] = useState(false);
-  // Where focus goes after the next render; every request comes with a state change, so a render follows.
-  const focusNext = useRef<Focus>(null);
-  const setFocus = (f: Focus) => {
-    focusNext.current = f;
-  };
-  const widget = useRef<TurnstileWidget | null>(null);
-  // The widget once it is on the page; Confirm waits for it. It rejects when Turnstile's script does not load.
-  const ready = useRef<Promise<TurnstileWidget> | null>(null);
-  const [holder, setHolder] = useState<HTMLDivElement | null>(null);
+  }, []);
 
   const fallback = () => {
-    setState({ phase: "fallback" });
-    setFocus("panel");
+    setPhase("fallback");
+    setFocus("heading");
   };
 
   // Focus follows each step, so a screen reader hears where it is; it lands clear of the sticky header (CSS).
@@ -240,32 +208,25 @@ export function BookingSection() {
         ? document.getElementById(focus.id)
         : focus === "day"
           ? document.querySelector<HTMLElement>('#booking .day-grid [tabindex="0"]')
-          : focus === "panel"
-            ? document.getElementById("hero-panel-title")
-            : document.getElementById(focus === "summary" ? "bk-problem" : focus === "done" ? "bk-done-h2" : "bk-h2");
-    if (el) {
-      if (focus === "panel") el.setAttribute("tabindex", "-1");
-      el.focus();
-    }
+          : document.getElementById(focus === "summary" ? "bk-problem" : focus === "done" ? "bk-done-h2" : "bk-h2");
+    el?.focus();
     focusNext.current = null;
   });
 
   // Turnstile's script is fetched, and its widget put on the page, only on step 3 (the Product Manager, DEC-409 tier 2):
-  // Turnstile keeps one item in the browser's storage, which only a reader who is booking should get. If the script
-  // does not arrive within the client timeout, the fallback comes back.
+  // Turnstile keeps one item in the browser's storage, which only a reader who is booking should get. When it cannot
+  // load (blocked, or past CLIENT_TIMEOUT_MS), its area goes and the booking goes without it (DEC-412, option A).
   useEffect(() => {
     if (phase !== "form" || step !== 3 || !holder) return;
     let live = true;
     const p = loadTurnstile().then((api) => {
-      if (!live) throw new Error("left step 3");
+      if (!live) return null;
       widget.current = mountTurnstile(api, holder, SITE_KEY);
       return widget.current;
     });
-    ready.current = p;
+    ready.current = p.catch(() => null);
     p.catch(() => {
-      if (!live) return;
-      focusNext.current = "panel";
-      setState({ phase: "fallback" });
+      if (live) setTsBlocked(true);
     });
     return () => {
       live = false;
@@ -273,69 +234,67 @@ export function BookingSection() {
       widget.current?.remove();
       widget.current = null;
     };
-  }, [phase, step, holder, setState]);
+  }, [phase, step, holder]);
 
-  // The section is always on the page (hidden in the fallback), so its status region is there from the first render,
-  // the server HTML included, before anything is announced in it (the UX Consultant's S3).
+  // The section is always on the page, with its status region there from the first render, the server HTML included,
+  // before anything is announced in it (the UX Consultant's S3).
   const shell = (status: string, body: ReactNode) => (
-    <section className="plate white bk" id="booking" hidden={phase === "fallback" || undefined}>
+    <section className="plate white bk" id="booking">
       <div className="visually-hidden" role="status" id="bk-status">
         {status}
       </div>
-      {body}
+      <div className="wrap">{body}</div>
     </section>
   );
 
-  if (phase === "fallback") return shell("", null);
+  if (phase === "fallback") return shell("", <Fallback start={start} />);
 
   if (phase === "loading")
     return shell(
       W.checking,
-      <div className="wrap">
-        <Label>{W.eyebrow}</Label>
-        <div className="bk-form bk-loading">
-          <h2 id="bk-h2" tabIndex={-1}>
-            {W.headings[0]}
-          </h2>
-          <p className="small muted live">{W.checking}</p>
-          <div className="slots" aria-hidden="true">
-            {Array.from({ length: 8 }, (_, i) => (
-              <span className="slot skel" key={i} />
-            ))}
-          </div>
+      <div className="bk-form bk-loading">
+        <h2 id="bk-h2" tabIndex={-1}>
+          {W.headings[0]}
+        </h2>
+        <p className="small muted live">{W.checking}</p>
+        <div className="slots" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <span className="slot skel" key={i} />
+          ))}
         </div>
       </div>,
     );
 
   if (phase === "booked" && booked) {
     const at = new Date(booked.start);
+    // Not a status: focus on its heading is enough (the UX Consultant's C6).
     return shell(
       "",
-        <div className="wrap">
-          <div className="bk-grid">
-            <div className="bk-done" role="status">
-              <Label>{W.bookedLabel}</Label>
-              <h2 id="bk-done-h2" tabIndex={-1}>
-                {W.bookedHeading(ukDayLabel(at), ukTimeLabel(at), endOf(booked.start))}
-              </h2>
-              <p className="lede">{W.bookedText(values.email?.trim() ?? "")}</p>
-              <p className="muted">{W.bookedChange(HELLO_EMAIL)}</p>
-              <Label as="h3">{W.bookedNext}</Label>
-              <div className="actions">
-                <Link className="btn secondary" href="/services/">
-                  Explore our services
-                </Link>
-                <Link className="btn secondary" href="/insights/">
-                  Read our insights
-                </Link>
-              </div>
-            </div>
+      <div className="bk-grid">
+        <div className="bk-done">
+          <Label>{W.bookedLabel}</Label>
+          <h2 id="bk-done-h2" tabIndex={-1}>
+            {W.bookedHeading(ukDayLabel(at), ukTimeLabel(at), endOf(booked.start))}
+          </h2>
+          <p className="lede">{W.bookedText(values.email?.trim() ?? "")}</p>
+          <p className="muted">{W.bookedChange(HELLO_EMAIL)}</p>
+          <Label as="h3">{W.bookedNext}</Label>
+          <div className="actions">
+            <Link className="btn secondary" href="/services/">
+              Explore our services
+            </Link>
+            <Link className="btn secondary" href="/insights/">
+              Read our insights
+            </Link>
           </div>
-        </div>,
+        </div>
+      </div>,
     );
   }
 
-  const chosenDay = days.find((d) => d.date === day) ?? null;
+  // The first day with free times is chosen on arrival (the UX Consultant's C2), until the reader chooses another.
+  const shownDay = day ?? days.find((d) => d.times.length > 0)?.date ?? null;
+  const chosenDay = days.find((d) => d.date === shownDay) ?? null;
   const chosenSlot = days.flatMap((d) => d.times).find((t) => t.start === start) ?? null;
   const go = (s: Step, focus: Focus = "heading") => {
     setStep(s);
@@ -345,24 +304,29 @@ export function BookingSection() {
   // ---- step 1
   const gridDays: GridDay[] = days.map((d) => ({ date: d.date, label: withYear(d), open: d.times.length > 0 }));
   const slots: TimeSlot[] = (chosenDay?.times ?? []).map((t) => ({ value: t.start, label: t.label, end: endOf(t.start) }));
-  const zone = zoneOf(chosenDay?.times[0] ? new Date(chosenDay.times[0].start) : new Date(`${day ?? ukToday()}T12:00:00Z`));
+  const zone = zoneOf(chosenDay?.times[0] ? new Date(chosenDay.times[0].start) : new Date(`${shownDay ?? ukToday()}T12:00:00Z`));
 
-  async function reloadTimes() {
+  /** Back to step 1 with an alert and fresh times (and so a fresh form token); the answers stay. */
+  async function backToTimes(why: Exclude<Alert, null>) {
+    setStart(null);
+    setAlert(why);
+    go(1);
     setReloading(true);
     const s = await getSlots(ukToday());
     setReloading(false);
     if (!s.ok) return fallback();
-    setState({ days: s.value.days });
+    formToken.current = s.value.formToken;
+    setDays(s.value.days);
   }
 
-  // ---- step 2: the fields, name and email first, then the questions in Bookings' order
+  // ---- step 2: name and email first, then the questions by meaning
   const allRequired = questions.every((q) => q.required);
   const setValue = (id: string, v: string) => setValues((old) => ({ ...old, [id]: v }));
+  const answers = () => Object.fromEntries(questions.map((q) => [q.id, (values[q.id] ?? "").trim()]).filter(([, v]) => v));
 
   function check(): Errors {
-    const answers = Object.fromEntries(questions.map((q) => [q.id, (values[q.id] ?? "").trim()]).filter(([, v]) => v));
     const bad = invalidFields(
-      { start: start ?? "", name: values.name ?? "", email: values.email ?? "", answers, turnstileToken: "-" },
+      { start: start ?? "", name: values.name ?? "", email: values.email ?? "", answers: answers(), formToken: "-", leaveBlank: "" },
       questions,
     );
     return messagesFor(bad);
@@ -376,74 +340,81 @@ export function BookingSection() {
   }
 
   // ---- step 3
+  /**
+   * Turnstile's token, or null when the booking goes without one (DEC-412, option A): the script did not load, the
+   * widget reported an error, or it gave no token within TURNSTILE_GIVE_UP_MS of Confirm.
+   */
+  async function turnstileToken(): Promise<string | null> {
+    const waiting = ready.current;
+    if (!waiting) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const giveUp = new Promise<null>((r) => {
+      timer = setTimeout(() => r(null), TURNSTILE_GIVE_UP_MS);
+    });
+    // At most TURNSTILE_GIVE_UP_MS from Confirm. The script's own load limit (CLIENT_TIMEOUT_MS) runs from step 3
+    // opening, so a script that hangs is usually given up before Confirm (QA, 6 Dec); a reader who confirms early sees
+    // "Booking…" until one of the two limits ends the wait.
+    const token = await Promise.race([waiting.then((w) => (w ? w.token().catch(() => null) : null)), giveUp]);
+    clearTimeout(timer);
+    if (!token) widget.current?.reset();
+    return token;
+  }
+
   async function confirm() {
     if (sending || !start) return;
     setTsFailed(false);
     setSending(true);
-    let w: TurnstileWidget;
-    try {
-      w = await ready.current!;
-    } catch {
-      setSending(false); // the script did not load (the effect above shows the fallback), or the reader left step 3
-      return;
+    const token = await turnstileToken();
+    const body: BookingRequest = {
+      start,
+      name: (values.name ?? "").trim(),
+      email: (values.email ?? "").trim(),
+      answers: answers(),
+      formToken: formToken.current,
+      leaveBlank,
+      ...(token ? { turnstileToken: token } : {}),
+    };
+    // "Booking…" covers the whole send: the basic path's minimum wait (too_fast) and the resend included.
+    let r = await postBooking(body);
+    for (let i = 0; i < MAX_RESENDS && !r.ok && r.error !== "failed" && r.error.code === "too_fast"; i++) {
+      await sleep(Math.max(1, r.error.retryAfter ?? 1) * 1000);
+      r = await postBooking(body);
     }
-    let token: string;
-    try {
-      token = await w.token();
-    } catch {
-      // Leaving step 3 removes the widget, which rejects the check in flight: no message then.
-      if (widget.current !== w) return setSending(false);
-      widget.current?.reset();
-      setSending(false);
-      setTsFailed(true);
-      setFocus({ id: CONFIRM_ID });
-      return;
-    }
-    const answers = Object.fromEntries(questions.map((q) => [q.id, (values[q.id] ?? "").trim()]).filter(([, v]) => v));
-    const r = await postBooking({ start, name: (values.name ?? "").trim(), email: (values.email ?? "").trim(), answers, turnstileToken: token });
     setSending(false);
+    if (token) widget.current?.reset(); // a token is used once
     if (r.ok) {
       setBooked(r.value);
-      setState({ phase: "booked" });
+      setPhase("booked");
       setFocus("done");
       return;
     }
-    widget.current?.reset();
     if (r.error === "failed" || showsFallback(r.error.code)) return fallback();
-    if (r.error.code === "turnstile_failed") {
+    const { code, fields = [] } = r.error;
+    if (code === "turnstile_failed") {
       setFocus({ id: CONFIRM_ID });
       return setTsFailed(true);
     }
-    if (r.error.code === "slot_taken") {
-      setStart(null);
-      setGone(true);
-      go(1);
-      return void reloadTimes();
-    }
+    if (code === "slot_taken") return void backToTimes("gone");
+    if (code === "expired") return void backToTimes("refreshed");
     // invalid: back to the step that holds the field; anything the form cannot show is the fallback
-    const fields = r.error.fields ?? [];
     const msgs = messagesFor(fields);
-    if (Object.keys(msgs).length) {
+    if (code === "invalid" && Object.keys(msgs).length) {
       setErrors(msgs);
       setStep(2);
       setFocus("summary");
-    } else if (fields.includes("start")) {
-      setStart(null);
-      setGone(true);
-      go(1);
-      void reloadTimes();
-    } else if (fields.length === 1 && fields[0] === "turnstileToken") {
+    } else if (code === "invalid" && fields.includes("start")) void backToTimes("gone");
+    else if (code === "invalid" && fields.includes("formToken")) void backToTimes("refreshed");
+    else if (code === "invalid" && fields.length === 1 && fields[0] === "turnstileToken") {
       setFocus({ id: CONFIRM_ID });
       setTsFailed(true);
-    }
-    else fallback();
+    } else fallback();
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (step === 1) {
       if (!start) return setNoTime(true);
-      setGone(false);
+      setAlert(null);
       return go(2);
     }
     if (step === 2) {
@@ -457,169 +428,188 @@ export function BookingSection() {
 
   const callRows: [string, string][] = chosenSlot
     ? [
-        ["Date", withYear(chosenDay ?? days.find((d) => d.times.includes(chosenSlot))!)],
+        ["Date", withYear(days.find((d) => d.times.includes(chosenSlot))!)],
         ["Time", `${chosenSlot.label} to ${endOf(chosenSlot.start)}, UK time (${zoneOf(new Date(chosenSlot.start))})`],
         ["Where", W.where],
         ["Length", W.length],
       ]
     : [];
 
-  // What the status region says: the times loading or missing, and a booking being sent. The messages on the page
-  // stay visible as they were; only this region is live, so nothing is read out twice.
-  const status = chosenDay && step === 1 ? (reloading ? W.loading(chosenDay.label) : slots.length ? "" : W.noTimes(chosenDay.label)) : sending ? W.booking : "";
+  const alertWords = alert === "gone" ? [W.gone, W.goneKept] : alert === "refreshed" ? [W.refreshed, W.refreshedKept] : null;
+  // What the status region says: "Booking…" while sending; on step 1 the times loading, then the alert and the day
+  // having no times, either or both. The messages on the page stay visible; only this region is live, so nothing is read out twice.
+  const status = sending
+    ? W.booking
+    : step === 1 && chosenDay
+      ? reloading
+        ? W.loading(chosenDay.label)
+        : [...(alertWords ?? []), ...(slots.length ? [] : [W.noTimes(chosenDay.label)])].join(" ")
+      : "";
 
   return shell(
     status,
-      <div className="wrap">
-        <Label>{W.eyebrow}</Label>
-        <ol className="bk-steps" aria-label="Booking steps">
-          {W.steps.map((s, i) => {
-            const n = i + 1;
-            const done = n < step;
-            return (
-              <li key={s} className={done ? "done" : n === step ? "cur" : undefined} aria-current={n === step ? "step" : undefined}>
-                <span className="num" aria-hidden="true">
-                  {done ? "✓" : n}
-                </span>
-                <span className="visually-hidden">{`Step ${n} of 3${done ? ", done" : ""}: `}</span>
-                <span className="of" aria-hidden="true">{`Step ${n} of 3: `}</span>
-                {s}
-              </li>
-            );
-          })}
-        </ol>
-        <div className="bk-grid has-side">
-          <aside className={`bk-side s${step}`} aria-labelledby="bk-sum">
-            <Label as="h2" square={false} className="bk-sum-h">
-              <span id="bk-sum">{W.summaryTitle}</span>
-            </Label>
-            {chosenSlot ? (
+    <>
+      <ol className="bk-steps" aria-label="Booking steps">
+        {W.steps.map((s, i) => {
+          const n = i + 1;
+          const done = n < step;
+          return (
+            <li key={s} className={done ? "done" : n === step ? "cur" : undefined} aria-current={n === step ? "step" : undefined}>
+              <span className="num" aria-hidden="true">
+                {done ? "✓" : n}
+              </span>
+              <span className="visually-hidden">{`Step ${n} of 3${done ? ", done" : ""}: `}</span>
+              <span className="of" aria-hidden="true">{`Step ${n} of 3: `}</span>
+              {s}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="bk-grid has-side">
+        <aside className={`bk-side s${step}`} aria-labelledby="bk-sum">
+          <Label as="h2" square={false} className="bk-sum-h">
+            <span id="bk-sum">{W.summaryTitle}</span>
+          </Label>
+          {chosenSlot ? (
+            <>
+              <Rows rows={callRows} />
+              {step > 1 && (
+                <button type="button" className="link as-link" onClick={() => go(1, "day")} disabled={sending}>
+                  {W.changeTime}
+                </button>
+              )}
+            </>
+          ) : chosenDay ? (
+            <>
+              <Rows rows={[["Date", withYear(chosenDay)]]} />
+              <p className="small muted">{W.summaryPickTime}</p>
+            </>
+          ) : (
+            <p className="small muted">{W.summaryEmpty}</p>
+          )}
+        </aside>
+        <div className="bk-form">
+          <h2 id="bk-h2" tabIndex={-1}>
+            {W.headings[step - 1]}
+          </h2>
+          {step === 1 && alertWords && (
+            <div className="alert">
+              <p className="alert-h">{alertWords[0]}</p>
+              <p>{alertWords[1]}</p>
+            </div>
+          )}
+          {step === 2 && Object.keys(errors).length > 0 && (
+            <div className="alert" tabIndex={-1} id="bk-problem" aria-labelledby="bk-problem-h">
+              <p className="alert-h" id="bk-problem-h">
+                {W.problem}
+              </p>
+              <p>{W.problemCount(Object.keys(errors).length)}</p>
+              <ul>
+                {orderedErrors(errors, questions).map(([id, msg]) => (
+                  <li key={id}>
+                    <a
+                      href={`#${fid(id)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        document.getElementById(fid(id))?.focus();
+                      }}
+                    >
+                      {msg}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <form className="bk-step" method="post" noValidate onSubmit={submit}>
+            {/* Only robots fill this in (DEC-412): hidden from people and from screen readers, never focused by Tab, and
+                named so browsers do not fill it. Its value is sent as leaveBlank; the server refuses a filled one. */}
+            <div className="bk-hp" aria-hidden="true">
+              <label htmlFor={HONEYPOT_ID}>Leave this empty</label>
+              <input id={HONEYPOT_ID} name="bk_hp_extra" type="text" tabIndex={-1} autoComplete="off" value={leaveBlank} onChange={(e) => setLeaveBlank(e.target.value)} />
+            </div>
+            {step === 1 && (
               <>
-                <Rows rows={callRows} />
-                {step > 1 && (
-                  <button type="button" className="link as-link" onClick={() => go(1, "day")} disabled={sending}>
-                    {W.changeTime}
-                  </button>
+                <DayGrid
+                  days={gridDays}
+                  chosen={shownDay}
+                  caption={W.daysCaption}
+                  todayText={W.today}
+                  noTimesText={W.noFreeTimes}
+                  onChoose={(d) => {
+                    setDay(d);
+                    if (!days.find((x) => x.date === d)?.times.some((t) => t.start === start)) setStart(null);
+                  }}
+                />
+                {chosenDay ? (
+                  <TimeSlots
+                    legend={W.timesLegend(chosenDay.label, zone)}
+                    hint={W.timesHint}
+                    slots={slots}
+                    chosen={start}
+                    onChoose={(v) => {
+                      setStart(v);
+                      setNoTime(false);
+                    }}
+                    state={reloading ? "loading" : slots.length ? "ready" : "none"}
+                    message={reloading ? W.loading(chosenDay.label) : W.noTimes(chosenDay.label)}
+                  />
+                ) : (
+                  <p className="small muted">{W.pickDay}</p>
+                )}
+                {noTime && !start && (
+                  <p className="err" role="alert">
+                    {W.chooseTimeFirst}
+                  </p>
                 )}
               </>
-            ) : (
-              <p className="small muted">{W.summaryEmpty}</p>
             )}
-          </aside>
-          <div className="bk-form">
-            <h2 id="bk-h2" tabIndex={-1}>
-              {W.headings[step - 1]}
-            </h2>
-            {step === 1 && gone && (
-              <div className="alert" role="alert">
-                <p className="alert-h">{W.gone}</p>
-                <p>{W.goneKept}</p>
-              </div>
-            )}
-            {step === 2 && Object.keys(errors).length > 0 && (
-              <div className="alert" tabIndex={-1} id="bk-problem" aria-labelledby="bk-problem-h">
-                <p className="alert-h" id="bk-problem-h">
-                  {W.problem}
-                </p>
-                <p>{W.problemCount(Object.keys(errors).length)}</p>
-                <ul>
-                  {orderedErrors(errors, questions).map(([id, msg]) => (
-                    <li key={id}>
-                      <a
-                        href={`#${fid(id)}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          document.getElementById(fid(id))?.focus();
-                        }}
-                      >
-                        {msg}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <form className="bk-step" action="#" method="post" noValidate onSubmit={submit}>
-              {step === 1 && (
-                <>
-                  <DayGrid
-                    days={gridDays}
-                    chosen={day}
-                    caption={W.daysCaption}
-                    todayText={W.today}
-                    noTimesText={W.noFreeTimes}
-                    onChoose={(d) => {
-                      setDay(d);
-                      if (!days.find((x) => x.date === d)?.times.some((t) => t.start === start)) setStart(null);
-                    }}
+            {step === 2 && (
+              <>
+                {allRequired && <p className="small muted req">{W.required}</p>}
+                <div className="fields">
+                  <TextField id={NAME_FIELD.id} label={NAME_FIELD.label} autoComplete={NAME_FIELD.autoComplete} maxLength={NAME_MAX} value={values.name ?? ""} onChange={setValue} error={errors.name} />
+                  <TextField
+                    id={EMAIL_FIELD.id}
+                    label={EMAIL_FIELD.label}
+                    hint={EMAIL_FIELD.hint}
+                    type="email"
+                    autoComplete={EMAIL_FIELD.autoComplete}
+                    maxLength={EMAIL_MAX}
+                    value={values.email ?? ""}
+                    onChange={setValue}
+                    error={errors.email}
                   />
-                  {chosenDay ? (
-                    <TimeSlots
-                      legend={W.timesLegend(chosenDay.label, zone)}
-                      hint={W.timesHint}
-                      slots={slots}
-                      chosen={start}
-                      onChoose={(v) => {
-                        setStart(v);
-                        setNoTime(false);
-                      }}
-                      state={reloading ? "loading" : slots.length ? "ready" : "none"}
-                      message={reloading ? W.loading(chosenDay.label) : W.noTimes(chosenDay.label)}
-                    />
-                  ) : (
-                    <p className="small muted">{W.pickDay}</p>
+                  {questions.map((q) =>
+                    q.type === "choice" ? (
+                      <ChoiceField key={q.id} q={q} value={values[q.id] ?? ""} onChange={setValue} error={errors[q.id]} />
+                    ) : (
+                      <TextField
+                        key={q.id}
+                        id={q.id}
+                        label={questionLabel(q)}
+                        hint={q.key ? KNOWN[q.key].hint : undefined}
+                        autoComplete={q.key ? KNOWN[q.key].autoComplete : undefined}
+                        maxLength={q.maxLength}
+                        multiline={q.multiline}
+                        required={q.required}
+                        value={values[q.id] ?? ""}
+                        onChange={setValue}
+                        error={errors[q.id]}
+                      />
+                    ),
                   )}
-                  {noTime && !start && (
-                    <p className="err" role="alert">
-                      {W.chooseTimeFirst}
-                    </p>
-                  )}
-                </>
-              )}
-              {step === 2 && (
-                <>
-                  {allRequired && <p className="small muted req">{W.required}</p>}
-                  <div className="fields">
-                    <TextField id={NAME_FIELD.id} label={NAME_FIELD.label} autoComplete={NAME_FIELD.autoComplete} maxLength={NAME_MAX} value={values.name ?? ""} onChange={setValue} error={errors.name} />
-                    <TextField
-                      id={EMAIL_FIELD.id}
-                      label={EMAIL_FIELD.label}
-                      hint={EMAIL_FIELD.hint}
-                      type="email"
-                      autoComplete={EMAIL_FIELD.autoComplete}
-                      maxLength={EMAIL_MAX}
-                      value={values.email ?? ""}
-                      onChange={setValue}
-                      error={errors.email}
-                    />
-                    {questions.map((q) =>
-                      q.type === "choice" ? (
-                        <ChoiceField key={q.id} q={q} value={values[q.id] ?? ""} onChange={setValue} error={errors[q.id]} />
-                      ) : (
-                        <TextField
-                          key={q.id}
-                          id={q.id}
-                          label={questionLabel(q)}
-                          hint={q.key ? KNOWN[q.key].hint : undefined}
-                          autoComplete={q.key ? KNOWN[q.key].autoComplete : undefined}
-                          maxLength={q.maxLength}
-                          multiline={q.multiline}
-                          required={q.required}
-                          value={values[q.id] ?? ""}
-                          onChange={setValue}
-                          error={errors[q.id]}
-                        />
-                      ),
-                    )}
-                  </div>
-                </>
-              )}
-              {step === 3 && (
-                <>
-                  <Check title={W.groups.call} rows={callRows} onEdit={() => go(1, "day")} disabled={sending} />
-                  {groupsFor(questions, values).map((g) => (
-                    <Check key={g.title} title={g.title} rows={g.rows} one={g.one} onEdit={() => go(2, { id: g.first })} disabled={sending} />
-                  ))}
+                </div>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <Check title={W.groups.call} rows={callRows} onEdit={() => go(1, "day")} disabled={sending} />
+                {groupsFor(questions, values).map((g) => (
+                  <Check key={g.title} title={g.title} rows={g.rows} one={g.one} onEdit={() => go(2, { id: g.first })} disabled={sending} />
+                ))}
+                {/* With the check blocked, its area and caption go: nothing else is different (DEC-412, option A). */}
+                {!tsBlocked && (
                   <div className="ts">
                     <div className="ts-holder" ref={setHolder} />
                     <p className="small muted">{W.turnstileCaption}</p>
@@ -629,41 +619,36 @@ export function BookingSection() {
                       </p>
                     )}
                   </div>
-                </>
-              )}
-              <div className="actions bk-nav">
-                {step > 1 && (
-                  <button type="button" className="btn secondary" onClick={() => go((step - 1) as Step)} disabled={sending}>
-                    {W.back}
-                  </button>
                 )}
-                {/* While booking, Confirm is aria-disabled, never disabled, so focus stays on it (BUG-303); a second press does nothing. */}
-                <button
-                  type="submit"
-                  id={step === 3 ? CONFIRM_ID : undefined}
-                  className={step === 3 ? "btn primary big" : "btn primary"}
-                  data-forward
-                  aria-disabled={(step === 1 && !start) || sending || undefined}
-                >
-                  {step === 3 ? (sending ? W.booking : W.confirm) : W.continue}
+              </>
+            )}
+            <div className="actions bk-nav">
+              {step > 1 && (
+                <button type="button" className="btn secondary" onClick={() => go((step - 1) as Step)} disabled={sending}>
+                  {W.back}
                 </button>
-              </div>
-              {step === 3 && (
-                <>
-                  <p className="small muted">{W.confirmNote((values.email ?? "").trim())}</p>
-                  <p className="small fine">
-                    {W.formPrivacy}
-                    <Link className="link" href="/privacy/">
-                      privacy notice
-                    </Link>
-                    {W.formPrivacyEnd}
-                  </p>
-                </>
               )}
-            </form>
-          </div>
+              {/* While booking, Confirm is aria-disabled, never disabled, so focus stays on it (BUG-303); a second press does nothing. */}
+              <button
+                type="submit"
+                id={step === 3 ? CONFIRM_ID : undefined}
+                className={step === 3 ? "btn primary big" : "btn primary"}
+                data-forward
+                aria-disabled={(step === 1 && !start) || sending || undefined}
+              >
+                {step === 3 ? (sending ? W.booking : W.confirm) : W.continue}
+              </button>
+            </div>
+            {step === 3 && (
+              <>
+                <p className="small muted">{W.confirmNote((values.email ?? "").trim())}</p>
+                <Privacy />
+              </>
+            )}
+          </form>
         </div>
-      </div>,
+      </div>
+    </>,
   );
 }
 

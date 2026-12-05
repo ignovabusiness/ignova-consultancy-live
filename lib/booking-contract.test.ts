@@ -8,6 +8,8 @@ const good = () => ({
   email: "alex@example.org",
   answers: { "q-organisation": "Example Ltd", "q-job-title": "Director", "q-sector": "Private sector", "q-size": "1 to 49", "q-discuss": "Line one\nline two" },
   turnstileToken: "token",
+  formToken: "form",
+  leaveBlank: "",
 });
 
 describe("UK time labels", () => {
@@ -46,6 +48,21 @@ describe("invalidFields", () => {
   });
   it("lets an optional question be left out", () => expect(good().answers).not.toHaveProperty("q-department"));
   it("refuses a body that is not an object", () => expect(invalidFields([], FAKE_QUESTIONS)).toEqual(["body"]));
+  it("DEC-412: lets the Turnstile token be left out (the basic path), but not be empty or a non-string", () => {
+    const { turnstileToken: _t, ...basic } = good();
+    void _t;
+    expect(invalidFields(basic, FAKE_QUESTIONS)).toEqual([]);
+    expect(invalidFields({ ...good(), turnstileToken: "" }, FAKE_QUESTIONS)).toEqual(["turnstileToken"]);
+    expect(invalidFields({ ...good(), turnstileToken: 1 }, FAKE_QUESTIONS)).toEqual(["turnstileToken"]);
+  });
+  it("DEC-412: needs the hidden field as a string, and the form token (if sent) as a short string", () => {
+    const { leaveBlank: _l, ...noTrap } = good();
+    void _l;
+    expect(invalidFields(noTrap, FAKE_QUESTIONS)).toEqual(["body"]);
+    expect(invalidFields({ ...good(), formToken: 5 }, FAKE_QUESTIONS)).toEqual(["body"]);
+    expect(invalidFields({ ...good(), formToken: "x".repeat(513) }, FAKE_QUESTIONS)).toEqual(["body"]);
+    expect(invalidFields({ ...good(), leaveBlank: "filled" }, FAKE_QUESTIONS)).toEqual([]); // the function answers check_failed
+  });
 });
 
 describe("the fake", () => {

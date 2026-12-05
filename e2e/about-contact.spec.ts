@@ -26,7 +26,7 @@ for (const viewport of [
 
     test("About: the In short panel beside the copy from 1024px, below it on a phone; the profile alone while there is no photograph", async ({ page }) => {
       await page.goto(`${REAL}/about/`);
-      const copy = (await page.locator(".page-hero .copy").boundingBox())!;
+      const copy = (await page.locator(".page-open .copy").boundingBox())!;
       const panel = (await page.locator(".hero-panel").boundingBox())!;
       if (viewport.width >= 1024) expect(panel.x).toBeGreaterThan(copy.x + copy.width - 1);
       else expect(panel.y).toBeGreaterThan(copy.y + copy.height - 1);
@@ -46,7 +46,7 @@ for (const viewport of [
 
 test("About: the plates in order, the page's buttons in the hero and at the end", async ({ page }) => {
   await page.goto(`${REAL}/about/`);
-  expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-hero dark dark-hero", "plate white", "plate grey", "plate chalk"]);
+  expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-open", "plate white", "plate grey", "plate chalk"]);
   await expect(page.locator(".hero-panel .btn")).toHaveCount(0);
   await expect(page.locator("#how-ignova-is-run .actions .btn")).toHaveText(["Book a free 30-minute consultation", "Contact us"]);
   await expect(page.locator("#how-ignova-is-run").getByRole("link", { name: "Company details" })).toHaveAttribute("href", "/company/");
@@ -54,7 +54,7 @@ test("About: the plates in order, the page's buttons in the hero and at the end"
 
 test("Contact: the consultation only in the hero, then the panel; no form", async ({ page }) => {
   await page.goto(`${REAL}/contact/`);
-  await expect(page.locator(".page-hero .copy .btn")).toHaveText(["Book a free 30-minute consultation"]);
+  await expect(page.locator(".page-open .copy .btn")).toHaveText(["Book a free 30-minute consultation"]);
   await expect(page.locator("aside.hero-panel")).toHaveAccessibleName("Write to us");
   await expect(page.locator("main form, main input")).toHaveCount(0);
   await expect(page.locator(".hero-panel").getByRole("link", { name: "privacy@ignova.co.uk" })).toHaveAttribute("href", "mailto:privacy@ignova.co.uk");

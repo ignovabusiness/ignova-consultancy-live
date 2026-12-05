@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { CAPS, GRAPH, TURNSTILE_VERIFY, graphTime, handleBook, handleQuestions, handleSlots, questionsFrom, resetCaches, type CapStore, type Env, type LogLine } from "./booking";
+import { CAPS, CAPS_BASIC, GRAPH, TURNSTILE_VERIFY, graphTime, handleBook, handleQuestions, handleSlots, questionsFrom, resetCaches, type CapStore, type Env, type LogLine } from "./booking";
 import { durationMs, hoursFrom, offeredStarts, toDays, type Rules } from "./booking-slots";
 
 // A fake Microsoft Graph and Turnstile, built from the shapes in Microsoft's and Cloudflare's documentation.
@@ -28,7 +28,7 @@ const CUSTOM = [
 
 type Call = { url: string; method: string; body: string };
 
-function world(opts: { turnstile?: boolean; createStatus?: number; graphDown?: boolean; busyAt?: string } = {}) {
+function world(opts: { turnstile?: boolean | "down"; createStatus?: number; graphDown?: boolean; busyAt?: string } = {}) {
   const calls: Call[] = [];
   const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -37,7 +37,7 @@ function world(opts: { turnstile?: boolean; createStatus?: number; graphDown?: b
     calls.push({ url, method, body });
     const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
     if (url.startsWith("https://login.microsoftonline.com/")) return json(200, { access_token: "graph-token", expires_in: 3600 });
-    if (url === TURNSTILE_VERIFY) return json(200, { success: opts.turnstile ?? true });
+    if (url === TURNSTILE_VERIFY) return opts.turnstile === "down" ? json(503, {}) : json(200, { success: opts.turnstile ?? true });
     if (opts.graphDown) return json(503, { error: { code: "ServiceUnavailable" } });
     if (url === BASE) return json(200, { id: BUSINESS, businessHours: weekdays, schedulingPolicy: { timeSlotInterval: "PT30M", minimumLeadTime: "PT1H", maximumAdvance: "P60D" } });
     if (url === `${BASE}/services`) return json(200, { value: [SERVICE] });
@@ -68,8 +68,13 @@ function world(opts: { turnstile?: boolean; createStatus?: number; graphDown?: b
     BOOKING_TENANT_ID: "1bd8e863-15f7-4f85-8fd2-abfff91408dd", BOOKING_CLIENT_ID: "f56f4eec-830e-407c-afa6-8d20c4dd1f06", BOOKING_CLIENT_SECRET: SECRET,
     BOOKING_BUSINESS_ID: BUSINESS, TURNSTILE_SECRET_KEY: "turnstile-secret", BOOKING_CAPS_KEY: "caps-key", BOOKING_CAPS: caps,
   };
-  const deps = { fetch: fetchFake, now: () => NOW, log: (l: LogLine) => logs.push(l) };
-  return { calls, store, logs, env, deps };
+  let clock = NOW.getTime();
+  const deps = { fetch: fetchFake, now: () => new Date(clock), log: (l: LogLine) => logs.push(l) };
+  /** Moves the clock on by `ms` (the basic path's minimum time is measured on it). */
+  const wait = (ms: number) => { clock += ms; };
+  /** A form token from /slots, as the form gets it. */
+  const formToken = async () => (await (await handleSlots(new Request("https://x/api/book/slots?from=2026-12-07"), env, deps)).json()).formToken as string;
+  return { calls, store, logs, env, deps, wait, formToken };
 }
 
 const booking = (over: Record<string, unknown> = {}) => ({
@@ -78,8 +83,16 @@ const booking = (over: Record<string, unknown> = {}) => ({
   email: "robin.testperson@example.org",
   answers: { "cq-org": "Example Ltd", "cq-title": "Director", "cq-sector": "Private sector", "cq-size": "1 to 49", "cq-discuss": "A short\nnote" },
   turnstileToken: "turnstile-token",
+  formToken: "not-used-on-the-turnstile-path",
+  leaveBlank: "",
   ...over,
 });
+/** A basic-path booking (no Turnstile token) with the given form token. */
+const basic = (formToken: string, over: Record<string, unknown> = {}) => {
+  const { turnstileToken: _t, ...rest } = booking({ formToken, ...over });
+  void _t;
+  return rest;
+};
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("https://ignova.co.uk/api/book", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
@@ -262,6 +275,116 @@ describe("making a booking", () => {
     expect(keys).not.toContain("203.0.113.9");
     w.store.set([...w.store.keys()].find((k) => k.endsWith(":site"))!, String(CAPS.site));
     expect((await handleBook(post(booking({ email: "third@example.org", start: "2026-12-11T11:00:00+00:00" }), { "cf-connecting-ip": "198.51.100.1" }), w.env, w.deps)).status).toBe(429);
+  });
+});
+
+describe("DEC-412: the basic path, when Turnstile could not load", () => {
+  it("books without a Turnstile token once the form token is 15 seconds old, with the lower limits counted too", async () => {
+    const w = world();
+    const token = await w.formToken();
+    expect(token).toMatch(/^\d{13}\.[0-9a-f]{32}\.[0-9a-f]{64}$/);
+    w.wait(15_000);
+    const res = await handleBook(post(basic(token)), w.env, w.deps);
+    expect(res.status).toBe(201);
+    expect(w.calls.some((c) => c.url === TURNSTILE_VERIFY)).toBe(false);
+    expect(w.logs.at(-1)).toMatchObject({ route: "book", outcome: "booked_basic" });
+    const keys = [...w.store.keys()];
+    expect(keys.filter((k) => k.startsWith("book:used:"))).toHaveLength(1);
+    expect(keys.filter((k) => /:bi:|:bsite$/.test(k))).toHaveLength(2);
+    expect(w.store.size).toBe(6);
+  });
+  it("never falls back when a Turnstile token fails, even with a good form token", async () => {
+    const w = world({ turnstile: false });
+    const token = await w.formToken();
+    w.wait(60_000);
+    const res = await handleBook(post(booking({ formToken: token })), w.env, w.deps);
+    expect([res.status, await res.json()]).toEqual([403, { code: "turnstile_failed" }]);
+    expect(w.calls.some((c) => c.url === `${BASE}/appointments`)).toBe(false);
+  });
+  it("takes the basic path when Cloudflare cannot check the token, and still needs the form token", async () => {
+    const w = world({ turnstile: "down" });
+    const token = await w.formToken();
+    w.wait(20_000);
+    expect((await handleBook(post(booking({ formToken: "nonsense" })), w.env, w.deps)).status).toBe(410);
+    const res = await handleBook(post(booking({ formToken: token })), w.env, w.deps);
+    expect(res.status).toBe(201);
+    expect(w.logs.at(-1)?.outcome).toBe("booked_verify_down");
+  });
+  it("refuses a missing, altered, foreign, old or used form token as expired", async () => {
+    const w = world();
+    const token = await w.formToken();
+    const [issued, nonce, sig] = token.split(".");
+    const other = world();
+    other.env.BOOKING_CAPS_KEY = "another-key";
+    const foreign = await other.formToken();
+    w.wait(20_000);
+    const flip = (t: string) => t.slice(0, -1) + (t.endsWith("0") ? "1" : "0");
+    const missing = booking();
+    delete (missing as Record<string, unknown>).turnstileToken;
+    delete (missing as Record<string, unknown>).formToken;
+    for (const body of [missing, basic(""), basic("1.2.3"), basic(`${issued}.${nonce}.${flip(sig)}`), basic(`${Number(issued) - 5000}.${nonce}.${sig}`), basic(foreign)]) {
+      const res = await handleBook(post(body), w.env, w.deps);
+      expect([res.status, await res.json()]).toEqual([410, { code: "expired" }]);
+    }
+    expect((await handleBook(post(basic(token)), w.env, w.deps)).status).toBe(201);
+    const again = await handleBook(post(basic(token, { email: "second@example.org" })), w.env, w.deps);
+    expect([again.status, await again.json()]).toEqual([410, { code: "expired" }]);
+    const late = await w.formToken();
+    w.wait(2 * 60 * 60_000 + 1000);
+    expect((await handleBook(post(basic(late, { email: "third@example.org" })), w.env, w.deps)).status).toBe(410);
+    expect(w.calls.filter((c) => c.url === `${BASE}/appointments`)).toHaveLength(1);
+  });
+  it("says too_fast, with the seconds to wait, before 15 seconds", async () => {
+    const w = world();
+    const token = await w.formToken();
+    w.wait(14_000);
+    const early = await handleBook(post(basic(token)), w.env, w.deps);
+    expect([early.status, await early.json()]).toEqual([425, { code: "too_fast", retryAfter: 1 }]);
+    expect(w.logs.at(-1)).toMatchObject({ outcome: "too_fast", stage: "form_token" });
+    w.wait(1_000);
+    expect((await handleBook(post(basic(token)), w.env, w.deps)).status).toBe(201);
+  });
+  it("refuses a filled-in hidden field on either path, before anything else, never pretending to book", async () => {
+    const w = world();
+    const token = await w.formToken();
+    w.wait(20_000);
+    for (const body of [booking({ leaveBlank: "https://spam.example" }), basic(token, { leaveBlank: "x" })]) {
+      const res = await handleBook(post(body), w.env, w.deps);
+      expect([res.status, await res.json()]).toEqual([403, { code: "check_failed" }]);
+      expect(w.logs.at(-1)).toMatchObject({ outcome: "check_failed", stage: "honeypot" });
+    }
+    expect(w.calls.some((c) => c.url === TURNSTILE_VERIFY || c.url === `${BASE}/appointments`)).toBe(false);
+    expect(w.store.size).toBe(0);
+  });
+  it("limits the basic path to 2 a day per IP and 8 for the site, while Turnstile bookings go on", async () => {
+    const w = world();
+    for (let i = 0; i < CAPS_BASIC.ip; i++) {
+      const token = await w.formToken();
+      w.wait(15_000);
+      expect((await handleBook(post(basic(token, { email: `p${i}@example.org` })), w.env, w.deps)).status).toBe(201);
+    }
+    const token = await w.formToken();
+    w.wait(15_000);
+    const third = await handleBook(post(basic(token, { email: "p9@example.org" })), w.env, w.deps);
+    expect([third.status, await third.json()]).toEqual([429, { code: "rate_limited" }]);
+    expect(w.logs.at(-1)?.outcome).toBe("rate_limited_basic");
+    expect((await handleBook(post(booking({ email: "t@example.org" })), w.env, w.deps)).status).toBe(201);
+    w.store.set([...w.store.keys()].find((k) => k.endsWith(":bsite"))!, String(CAPS_BASIC.site));
+    const fresh = await w.formToken();
+    w.wait(15_000);
+    const site = await handleBook(post(basic(fresh, { email: "q@example.org" }), { "cf-connecting-ip": "198.51.100.7" }), w.env, w.deps);
+    expect(site.status).toBe(429);
+    expect((await handleBook(post(booking({ email: "u@example.org" }), { "cf-connecting-ip": "198.51.100.7" }), w.env, w.deps)).status).toBe(201);
+  });
+  it("logs no form token, and the slots answer carries a new one each time", async () => {
+    const w = world();
+    const a = await w.formToken();
+    const b = await w.formToken();
+    expect(a).not.toBe(b);
+    w.wait(15_000);
+    await handleBook(post(basic(a)), w.env, w.deps);
+    const text = JSON.stringify(w.logs);
+    for (const part of [...a.split("."), ...b.split(".")].filter((p) => p.length > 13)) expect(text).not.toContain(part);
   });
 });
 

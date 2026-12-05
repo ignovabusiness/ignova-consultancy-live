@@ -2,17 +2,17 @@
    the article cards, the empty state, the breadcrumb, the byline, the author card and the article's own picture. The
    hero, the panel, the plates, the reading band and grid and the prose are shared (app/plates.css, app/pages.css). */
 
-/* The search form in the dark hero panel: the field and a secondary button, both 44px. */
+/* The search form in the opener's light panel (white since DEC-411): the field and a secondary button, both 44px. */
 .hero-panel .search { display: flex; gap: 0.5rem; }
-.hero-panel .search input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 0.5rem; font: inherit; font-size: 0.9375rem; color: var(--charcoal); background: var(--white); }
-.hero-panel .search input:focus-visible { outline: 2px solid var(--ember-on-dark); outline-offset: 2px; }
+.hero-panel .search input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--grey-400); border-radius: 0.5rem; font: inherit; font-size: 0.9375rem; color: var(--charcoal); background: var(--white); }
+.hero-panel .search input:focus-visible { outline: 2px solid var(--ember-700); outline-offset: 2px; }
 .hero-panel .search .btn { min-height: 2.75rem; padding: 0 1rem; }
 
-/* The category chips: pill links on the dark panel (a category is a page), the current one filled. */
+/* The category chips: pill links on the light panel (a category is a page), the current one filled. */
 .cat-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.hero-panel .cat-chips .chip { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid rgb(255 255 255 / 0.35); background: transparent; color: var(--white); }
-.hero-panel .cat-chips .chip:hover { border-color: var(--white); }
-.hero-panel .cat-chips .chip.on { background: var(--white); color: var(--charcoal); border-color: var(--white); }
+.hero-panel .cat-chips .chip { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--grey-400); background: var(--white); color: var(--charcoal); }
+.hero-panel .cat-chips .chip:hover { border-color: var(--charcoal); }
+.hero-panel .cat-chips .chip.on { background: var(--charcoal); color: var(--white); border-color: var(--charcoal); }
 
 /* The list: the featured card, then the grid; one column on a phone, three from 768px. */
 .insights-list { display: grid; gap: 2rem; }
@@ -55,13 +55,10 @@
 .search-results > * { width: 100%; }
 .search-results .clear { width: auto; }
 
-/* The breadcrumb: on the reading band (ember), and on the dark hero (white links, the eyebrow tint). */
+/* The breadcrumb: ember, on the reading band and on the white opener. */
 .crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
 .crumbs li + li::before { content: "›"; margin-right: 0.375rem; color: var(--ember-700); }
 .crumbs [aria-current] { color: var(--ember-700); }
-.page-hero .crumbs .link { color: var(--white); text-decoration-color: rgb(255 255 255 / 0.5); }
-.page-hero .crumbs .link:hover { text-decoration-color: var(--ember-on-dark); }
-.page-hero .crumbs li + li::before, .page-hero .crumbs [aria-current] { color: var(--eyebrow-on-dark); }
 
 /* The article's byline in the band's meta row; Share on LinkedIn once at a time: the band's on a phone, the side
    column's from 1024px. */

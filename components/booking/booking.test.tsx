@@ -89,12 +89,12 @@ describe("TimeSlots", () => {
 });
 
 describe("ChoiceSelect", () => {
-  it("is a select-only combobox named by its label and its value, its list closed", () => {
+  it("is a select-only combobox named by its label and its value; closed, its list is not in the page and not named (C6)", () => {
     const html = renderToStaticMarkup(<ChoiceSelect id="s" labelId="s-label" choices={["One", "Two"]} value="" placeholder="Choose…" onChange={() => {}} required invalid={false} />);
-    expect(html).toMatch(/<button type="button" id="s" class="field select empty" role="combobox" aria-labelledby="s-label s-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="s-list" aria-required="true">/);
+    expect(html).toMatch(/<button type="button" id="s" class="field select empty" role="combobox" aria-labelledby="s-label s-value" aria-haspopup="listbox" aria-expanded="false" aria-required="true">/);
     expect(html).toContain('<span id="s-value">Choose…</span>');
-    expect(html).toMatch(/<ul class="listbox" id="s-list" role="listbox" aria-labelledby="s-label" hidden="">/);
-    expect(html).toContain('<li id="s-opt-1" role="option" aria-selected="false">Two</li>');
+    expect(html).not.toContain("aria-controls");
+    expect(html).not.toContain("<ul");
   });
 });
 
@@ -105,19 +105,36 @@ describe("the calls to the booking function", () => {
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => fake(new Request(new URL(url, "https://ignova.test"), init)));
   };
 
-  it("bring back the questions and the 14 days", async () => {
+  it("bring back the questions, and the 14 days with a form token (DEC-412)", async () => {
     serve("ok");
     const q = await getQuestions();
     expect(q.ok && q.value.questions.length).toBe(6);
     const s = await getSlots("2026-12-05");
     expect(s.ok && s.value.days.length).toBe(14);
+    expect(s.ok && s.value.formToken).toBe("FAKE-FORM-1");
+  });
+
+  it("count times without a form token as failed", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ days: fakeDays("2026-12-05", NOW) }, { status: 200 })));
+    expect(await getSlots("2026-12-05")).toEqual({ ok: false, error: "failed" });
+  });
+
+  it("bring back DEC-412's refusals: expired, too_fast with its wait in seconds, and check_failed", async () => {
+    const body = { start: "2026-12-07T10:00:00+00:00", name: "Jane", email: "jane@example.co.uk", formToken: "FAKE-FORM-1", leaveBlank: "",
+      answers: { "q-organisation": "Example Ltd", "q-job-title": "Head", "q-sector": "Public sector", "q-size": "1 to 49", "q-discuss": "Joiners" } };
+    serve("expired");
+    expect(await postBooking(body)).toEqual({ ok: false, error: { code: "expired", fields: undefined } });
+    serve("too_fast");
+    expect(await postBooking(body)).toEqual({ ok: false, error: { code: "too_fast", fields: undefined, retryAfter: 1 } });
+    serve("ok");
+    expect(await postBooking({ ...body, leaveBlank: "x" })).toEqual({ ok: false, error: { code: "check_failed", fields: undefined } });
   });
 
   it("bring back a refusal's code, and the invalid fields", async () => {
     serve("not_configured");
     expect(await getQuestions()).toEqual({ ok: false, error: { code: "not_configured", fields: undefined } });
     serve("ok");
-    const r = await postBooking({ start: "2026-12-07T10:00:00+00:00", name: "", email: "a@b.co", answers: {}, turnstileToken: "t" });
+    const r = await postBooking({ start: "2026-12-07T10:00:00+00:00", name: "", email: "a@b.co", answers: {}, turnstileToken: "t", formToken: "FAKE-FORM-1", leaveBlank: "" });
     expect(r.ok).toBe(false);
     expect(!r.ok && r.error !== "failed" && r.error.code).toBe("invalid");
     expect(!r.ok && r.error !== "failed" && r.error.fields).toContain("name");
@@ -126,7 +143,7 @@ describe("the calls to the booking function", () => {
   it("book a free time", async () => {
     serve("ok");
     const answers = { "q-organisation": "Example Ltd", "q-job-title": "Head", "q-sector": "Public sector", "q-size": "1 to 49", "q-discuss": "Joiners" };
-    const r = await postBooking({ start: "2026-12-07T10:00:00+00:00", name: "Jane", email: "jane@example.co.uk", answers, turnstileToken: "t" });
+    const r = await postBooking({ start: "2026-12-07T10:00:00+00:00", name: "Jane", email: "jane@example.co.uk", answers, turnstileToken: "t", formToken: "FAKE-FORM-1", leaveBlank: "" });
     expect(r).toEqual({ ok: true, value: { reference: "FAKE-0001", start: "2026-12-07T10:00:00+00:00", label: "Monday 7 December, 10:00 UK time" } });
   });
 

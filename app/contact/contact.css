@@ -1,12 +1,10 @@
-/* Contact (DEC-402 batch 2, design 4e3d1101): the company-details line in the hero, and the "Write to us" panel's
+/* Contact (DEC-402 batch 2, design 4e3d1101): the company-details line in the opener (white since DEC-411), and the "Write to us" panel's
    "What to include" heading and list, and the address on its own 44px line
    (design 3292f31c). The hero and the panel themselves are shared (app/pages.css). */
-.page-hero .company-line { color: var(--grey-300); font-size: 0.9375rem; }
-.page-hero .company-line .link { color: var(--white); text-decoration-color: rgb(255 255 255 / 0.5); }
-.page-hero .company-line .link:hover { text-decoration-color: var(--ember-on-dark); }
-.hero-panel.write h3 { margin: 0; font-family: var(--font-manrope), sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; line-height: 1.5; color: var(--grey-300); }
-.hero-panel.write ul { margin: 0; padding-left: 1.125rem; display: grid; gap: 0.5rem; color: var(--white); font-size: 0.9375rem; line-height: 1.5; }
-.hero-panel.write li::marker { color: var(--ember-on-dark); }
-.hero-panel.write .email-line { margin: -0.5rem 0 0; font-size: 1.0625rem; color: var(--grey-300); }
-.hero-panel.write .email { display: inline-flex; align-items: center; min-height: 2.75rem; font-family: var(--font-display); font-weight: var(--head-w); font-size: clamp(1.25rem, 1.8vw, 1.5rem); letter-spacing: -0.01em; color: var(--white); text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.4); text-underline-offset: 0.2em; overflow-wrap: anywhere; }
-.hero-panel.write .email:hover { text-decoration-color: var(--ember-on-dark); }
+.page-open .company-line { margin: 0; color: var(--site-text); font-size: 0.9375rem; }
+.hero-panel.write h3 { margin: 0; font-family: var(--font-manrope), sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; line-height: 1.5; color: var(--grey-650); }
+.hero-panel.write ul { margin: 0; padding-left: 1.125rem; display: grid; gap: 0.5rem; color: var(--charcoal); font-size: 0.9375rem; line-height: 1.5; }
+.hero-panel.write li::marker { color: var(--ember-700); }
+.hero-panel.write .email-line { margin: -0.5rem 0 0; font-size: 1.0625rem; color: var(--grey-700); }
+.hero-panel.write .email { display: inline-flex; align-items: center; min-height: 2.75rem; font-family: var(--font-display); font-weight: var(--head-w); font-size: clamp(1.25rem, 1.8vw, 1.5rem); letter-spacing: -0.01em; color: var(--charcoal); text-decoration: underline; text-decoration-color: var(--grey-400); text-underline-offset: 0.2em; overflow-wrap: anywhere; }
+.hero-panel.write .email:hover { color: var(--ember-700); text-decoration-color: currentColor; }

@@ -14,9 +14,10 @@
  *  - "not_configured": no settings at all, as on the preview.
  *  - "no_times": Microsoft has no free time at all, so every day is off.
  *  - "slow": Microsoft's free-time answer takes 4 seconds, so the form's loading message can be seen.
+ *  - "verify_down" (DEC-412): Cloudflare's Turnstile check answers 503, so a booking with a token takes the basic path.
  */
 
-export const MODES = ["ok", "turnstile_fails", "graph_down", "conflict", "not_configured", "no_times", "slow"];
+export const MODES = ["ok", "turnstile_fails", "graph_down", "conflict", "not_configured", "no_times", "slow", "verify_down"];
 
 // Cloudflare's documented Turnstile test secrets: public, for testing only.
 const TURNSTILE_PASS = "1x0000000000000000000000000000000AA";
@@ -54,13 +55,15 @@ export function harnessEnv(mode) {
   };
 }
 
+// The live Bookings page's questions, in its order (GET https://ignova.co.uk/api/book/questions, 6 December 2026; the
+// PM asked for 3002 to match live). Ids are the harness's own.
 const QUESTIONS = [
-  { id: "rq-organisation", displayName: "Organisation name", answerInputType: "text", answerOptions: [], required: true },
-  { id: "rq-job-title", displayName: "Job title", answerInputType: "text", answerOptions: [], required: true },
-  { id: "rq-sector", displayName: "Sector", answerInputType: "radioButton", answerOptions: ["Public sector", "Private sector", "Charity or not-for-profit"], required: true },
-  { id: "rq-size", displayName: "Organisation size", answerInputType: "radioButton", answerOptions: ["1 to 49", "50 to 249", "250 to 999", "1,000 or more"], required: true },
-  { id: "rq-department", displayName: "Department", answerInputType: "radioButton", answerOptions: ["Technology", "Operations", "Finance", "Other"], required: false },
   { id: "rq-discuss", displayName: "What would you like to discuss?", answerInputType: "text", answerOptions: [], required: true },
+  { id: "rq-job-title", displayName: "Job title", answerInputType: "text", answerOptions: [], required: true },
+  { id: "rq-department", displayName: "Department", answerInputType: "radioButton", answerOptions: ["Finance", "Human Resources", "Information Technology", "Operations", "Facilities", "Leadership", "Other"], required: true },
+  { id: "rq-size", displayName: "Industry size", answerInputType: "radioButton", answerOptions: ["Up to 100 employees", "101 - 500 employees", "501 - 1000 employees", "Over 1000 employees"], required: true },
+  { id: "rq-sector", displayName: "Sector", answerInputType: "radioButton", answerOptions: ["Charity", "Construction and property", "Education", "Financial services", "Healthcare", "Hospitality", "Manufacturing", "Professional services", "Public sector", "Retail", "Technology", "Transport and logistics", "Other"], required: true },
+  { id: "rq-organisation", displayName: "Organisation name", answerInputType: "text", answerOptions: [], required: true },
 ];
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -84,6 +87,7 @@ export function fakeMicrosoft(mode, realFetch = fetch) {
       if (!url.includes(TENANT)) return json(400, { error: "invalid_tenant" });
       return json(200, { access_token: "rehearsal-token", expires_in: 3600, token_type: "Bearer" });
     }
+    if (mode === "verify_down" && url.startsWith("https://challenges.cloudflare.com/turnstile/v0/siteverify")) return json(503, {});
     if (!url.startsWith("https://graph.microsoft.com/")) return realFetch(input, init);
     if (mode === "graph_down") return json(503, { error: { code: "ServiceUnavailable", message: "Rehearsal: Microsoft is down." } });
     if (!url.startsWith(base)) return json(404, { error: { code: "ErrorItemNotFound" } });

@@ -11,13 +11,19 @@
  *    this is also how "ok" behaves for a bad body.
  *  - "not_configured": every address answers 503 not_configured (the preview).
  *  - "no_times": every day is off.
+ *  - DEC-412: "expired" refuses the booking once with `expired` (then books); "too_fast" refuses once with `too_fast`
+ *    and retryAfter 1 (then books); "check_failed" always refuses with `check_failed`. In every scenario a filled-in
+ *    `leaveBlank` is `check_failed` and a basic-path booking (no Turnstile token) without a form token is `expired`, as in
+ *    the real function.
  */
 import {
   BOOKING_API, BOOKING_DAYS, ERROR_STATUS, SLOT_MINUTES, invalidFields, ukBookingLabel, ukDayLabel, ukInstant, ukIso, ukTimeLabel,
   type BookingError, type ErrorCode, type Question, type SlotDay,
 } from "./booking-contract.ts";
 
-export type FakeScenario = "ok" | "slot_taken" | "turnstile_failed" | "rate_limited" | "unavailable" | "not_configured" | "no_times";
+export type FakeScenario =
+  | "ok" | "slot_taken" | "turnstile_failed" | "rate_limited" | "unavailable" | "not_configured" | "no_times"
+  | "expired" | "too_fast" | "check_failed";
 
 export const FAKE_QUESTIONS: Question[] = [
   { id: "q-organisation", key: "organisation", label: "Organisation name", type: "text", required: true, maxLength: 100, multiline: false },
@@ -58,6 +64,8 @@ export function fakeDays(from: string, now: Date, scenario: FakeScenario = "ok")
  */
 export function createFakeBookingApi(scenario: FakeScenario = "ok", now: () => Date = () => new Date()) {
   let counter = 0;
+  let tokens = 0;
+  let refusedOnce = false;
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const isBookingAddress = url.pathname === BOOKING_API.book || url.pathname.startsWith(`${BOOKING_API.book}/`);
@@ -68,7 +76,8 @@ export function createFakeBookingApi(scenario: FakeScenario = "ok", now: () => D
       const from = url.searchParams.get("from") ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(from))) return refuse("invalid", ["from"]);
       if (scenario === "unavailable") return refuse("unavailable");
-      return json(200, { days: fakeDays(from, now(), scenario) });
+      tokens += 1;
+      return json(200, { days: fakeDays(from, now(), scenario), formToken: `FAKE-FORM-${tokens}` });
     }
     if (url.pathname === BOOKING_API.questions && request.method === "GET") {
       if (scenario === "unavailable") return refuse("unavailable");
@@ -80,6 +89,13 @@ export function createFakeBookingApi(scenario: FakeScenario = "ok", now: () => D
       try { body = JSON.parse(text); } catch { return refuse("invalid", ["body"]); }
       const fields = invalidFields(body, FAKE_QUESTIONS);
       if (fields.length) return refuse("invalid", fields);
+      const b = body as { leaveBlank: string; formToken?: string; turnstileToken?: string };
+      if (b.leaveBlank !== "" || scenario === "check_failed") return refuse("check_failed");
+      if (b.turnstileToken === undefined && !b.formToken) return refuse("expired");
+      if ((scenario === "expired" || scenario === "too_fast") && !refusedOnce) {
+        refusedOnce = true;
+        return scenario === "expired" ? refuse("expired") : json(ERROR_STATUS.too_fast, { code: "too_fast", retryAfter: 1 } satisfies BookingError);
+      }
       if (scenario === "turnstile_failed" || scenario === "rate_limited" || scenario === "unavailable" || scenario === "slot_taken") return refuse(scenario);
       const start = new Date((body as { start: string }).start);
       const offered = fakeDays(ukIso(start).slice(0, 10), now()).flatMap((d) => d.times).some((t) => Date.parse(t.start) === start.getTime());

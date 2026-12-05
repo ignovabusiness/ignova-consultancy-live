@@ -78,6 +78,9 @@ export const SEO: PageSeo[] = [
     "free ITSM consultation",
     "Free ITSM consultation: 30 minutes, remote",
     "A free ITSM consultation: 30 minutes, remote, about one IT service or process, how it runs today and where it breaks. No obligation. Book a free consultation.",
+    // DEC-411 (design a01a772c, C3): Book's only line under the heading is the approved reassurance line, so the
+    // phrase is carried by the title and description only.
+    "none",
   ),
   page(
     "/contact/",

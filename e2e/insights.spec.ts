@@ -12,10 +12,10 @@ test.describe("Insights as it ships: no articles yet", () => {
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.locator("article.art-card")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Categories" })).toHaveCount(0);
-    await expect(page.locator(".page-hero aside")).toHaveCount(0);
+    await expect(page.locator(".page-open aside")).toHaveCount(0);
     // One left-aligned card with its button inside (DEC-402 batch 3).
     await expect(page.getByRole("status").getByRole("link", { name: "Explore our services" })).toHaveAttribute("href", "/services/");
-    expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-hero dark dark-hero", "plate grey", "plate dark end page-close"]);
+    expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-open", "plate grey", "plate dark end page-close"]);
     await expect(page.locator(".page-close .btn")).toHaveText(["Book a free 30-minute consultation"]);
     await expect(page.locator(".page-close .lede")).toHaveText("A free, 30-minute consultation over Teams about the process you have in mind.");
     expect(await problems()).toEqual([]);
@@ -27,10 +27,10 @@ test.describe("Insights as it ships: no articles yet", () => {
     await expect(page.getByRole("status")).toContainText("No articles in this category yet");
     await expect(page.getByRole("status")).toContainText("Articles on leadership and management will appear here.");
     // The category keeps its chips in the hero's panel, the current one marked; the breadcrumb is in the hero.
-    const chips = page.locator(".page-hero aside").getByRole("navigation", { name: "Categories" });
+    const chips = page.locator(".page-open aside").getByRole("navigation", { name: "Categories" });
     await expect(chips.getByRole("link")).toHaveCount(5);
     await expect(chips.locator('[aria-current="page"]')).toHaveText("Leadership and Management");
-    await expect(page.locator(".page-hero").getByRole("navigation", { name: "Breadcrumb" })).toContainText("Ignova Insights");
+    await expect(page.locator(".page-open").getByRole("navigation", { name: "Breadcrumb" })).toContainText("Ignova Insights");
     await page.getByRole("link", { name: "All articles" }).first().click();
     await expect(page).toHaveURL(`${REAL}/insights/`);
   });
@@ -53,8 +53,8 @@ test.describe("Insights with test articles (a throwaway copy)", () => {
     await expect(page.locator("article.art-card")).toHaveCount(4);
     await expect(page.getByText("[Test] A draft nobody sees")).toHaveCount(0);
     // The search and the chips in the hero's panel; one h2 over the list ("Articles"), every card an h3, featured too.
-    await expect(page.locator(".page-hero aside").getByRole("searchbox", { name: "Search articles" })).toBeVisible();
-    await expect(page.locator(".page-hero aside").getByRole("navigation", { name: "Categories" }).getByRole("link")).toHaveCount(5);
+    await expect(page.locator(".page-open aside").getByRole("searchbox", { name: "Search articles" })).toBeVisible();
+    await expect(page.locator(".page-open aside").getByRole("navigation", { name: "Categories" }).getByRole("link")).toHaveCount(5);
     expect(await page.locator("#articles h2").allTextContents()).toEqual(["Articles"]);
     await expect(page.locator("article.art-card h3")).toHaveCount(4);
     // The test articles have no pictures of their own: text-only cards.

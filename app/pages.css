@@ -3,16 +3,6 @@
    wide placeholder, the hub's rows, the dark close and the reading pages. Imported after plates.css in layout.tsx; the plates, openers,
    rows, steps and motion themselves are in plates.css. */
 
-/* The inner hero: Home's dark dotted hero, its heading one step under Home's statement and capped at 56px, so long
-   titles set in about four lines and the buttons stay above the fold (the UX Consultant, batch 1). */
-.page-hero { padding: 2rem 0 3rem; position: relative; overflow: clip; }
-.page-hero .hero-grid { display: grid; gap: 2rem; align-items: start; }
-.page-hero .copy { display: grid; gap: 1.25rem; align-content: start; min-width: 0; }
-.page-hero h1 { color: var(--white); font-size: clamp(2.375rem, 4.6vw, 3.5rem); line-height: 0.98; letter-spacing: -0.03em; }
-.page-hero .lede { max-width: 34rem; }
-.page-hero .note { font-size: 0.875rem; font-weight: 500; }
-@media (min-width: 1024px) { .page-hero { padding-top: 2.5rem; } .page-hero .hero-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 3.5rem; } }
-
 /* The hero's second column as a panel: a lighter charcoal card with Home's one rounded corner. */
 .hero-panel { display: grid; gap: 1rem; align-content: start; padding: 1.5rem; border-radius: 0 1.25rem 0 0; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.18); color: var(--white); min-width: 0; }
 @media (min-width: 1024px) { .hero-panel { padding: 2rem; } }
@@ -160,3 +150,42 @@
 /* A section's id from before DEC-403 (Employee Lifecycle Management's #returns): at the top of its plate, as the
    section's own id is, so an old link lands where a new one does. */
 .old-anchor { position: absolute; top: 0; }
+
+/* DEC-411 (design a01a772c, light/build.py): the white opener in the dark hero's place (components/page-open.tsx). The
+   tokens and type are the site's; only the ground changes. A side panel is the light HeroPanel on grey-50. */
+.page-open { background: var(--white); padding: 2.5rem 0 2.25rem; border-bottom: 1px solid var(--rule); }
+.page-open .open-grid { display: grid; gap: 2rem; align-items: start; }
+.page-open .copy { display: grid; gap: 1.25rem; max-width: 44rem; min-width: 0; }
+.page-open h1 { margin: 0; color: var(--charcoal); letter-spacing: -0.03em; font-size: clamp(2.375rem, 4.6vw, 3.5rem); line-height: 0.98; }
+.page-open .lede { margin: 0; max-width: 38rem; }
+.page-open .note { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--site-text); }
+.page-open .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.page-open .hero-panel.light { background: var(--grey-50); border-color: var(--rule); color: var(--charcoal); padding: 1.25rem 1.5rem; }
+.page-open .hero-panel.light .sq-label { color: var(--ember-700); }
+.page-open .hero-panel.light .toc li { border-top-color: var(--rule); }
+.page-open .hero-panel.light .toc a { color: var(--charcoal); }
+.page-open .hero-panel.light .toc a:hover { text-decoration-color: var(--ember-700); }
+.page-open .hero-panel.light .toc .num { color: var(--ember-700); }
+.page-open .hero-panel.light .kv div { border-top-color: var(--rule); }
+.page-open .hero-panel.light .kv dt { color: var(--grey-650); }
+.page-open .hero-panel.light .kv dd { color: var(--charcoal); }
+@media (min-width: 1024px) {
+  .page-open { padding: 3.5rem 0 3rem; }
+  .page-open .open-grid.has-side { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 3rem; }
+}
+/* Book: the heading and one line, then the form; the two share the white ground. */
+.page-open.book { border-bottom: 0; padding-bottom: 0; }
+.page-open.book + .plate.bk { padding-top: 2rem; }
+@media (min-width: 1024px) { .page-open.book + .plate.bk { padding-top: 2.5rem; } }
+/* The UX Consultant's C1 and C2 on 9a82ba8 (the Designer's size, 6 Dec): Book's heading one step smaller and narrower,
+   so the whole day grid sits above the fold at 1440x900 and starts higher on a phone (48 px at 1440, 32 px at 390). */
+.page-open.book h1 { font-size: clamp(2rem, 3.4vw, 3rem); max-width: 40rem; }
+/* DEC-411, the other white pages (the Lead): the header's ember halo belonged to the dark band, so a page that opens on
+   white has none (Home keeps it). C4: with no dark band between them, the plates' headings step down so the page
+   heading stands clear (56/40 at 1440, 38/28 at 390). The light panel's small print and links in charcoal. */
+body:has(.page-open) .glow { display: none; }
+.page-open ~ .plate .opener h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+.page-open .hero-panel.light .small { color: var(--grey-700); }
+.page-open .hero-panel.light .small.fine { border-top-color: var(--rule); }
+.page-open .hero-panel.light .link { color: var(--charcoal); text-decoration-color: var(--grey-400); }
+.page-open .hero-panel.light .link:hover { color: var(--ember-700); text-decoration-color: currentColor; }

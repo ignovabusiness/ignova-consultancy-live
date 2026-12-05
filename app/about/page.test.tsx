@@ -11,7 +11,7 @@ describe("About", () => {
     expect([...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => text(m[1]))).toEqual(["About Ignova"]);
     expect([...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]))).toEqual(["In short", "The founder", "The approach", "How Ignova is run"]);
     expect([...html.matchAll(/<section class="([^"]+)"(?: id="([^"]+)")?/g)].map((m) => `${m[1]}${m[2] ? `#${m[2]}` : ""}`)).toEqual([
-      "page-hero dark dark-hero",
+      "page-open",
       "plate white#the-founder",
       "plate grey#the-approach",
       "plate chalk#how-ignova-is-run",
@@ -29,7 +29,7 @@ describe("About", () => {
     const panel = html.slice(html.indexOf('<aside class="hero-panel'), html.indexOf("</aside>"));
     expect(panel).not.toMatch(/class="btn/);
     const buttons = [...html.matchAll(/<a [^>]*class="btn ([^"]+)"[^>]*href="([^"]+?)\/?"|<a [^>]*href="([^"]+?)\/?"[^>]*class="btn ([^"]+)"/g)].map((m) => `${m[1] ?? m[4]} ${m[2] ?? m[3]}`);
-    expect(buttons).toEqual(["primary big /book", "secondary big on-dark /contact", "primary big /book", "secondary big /contact"]);
+    expect(buttons).toEqual(["primary big /book", "secondary big /contact", "primary big /book", "secondary big /contact"]);
   });
 
   it("has main's words, the Company details link in its sentence, and the profile's placeholders", () => {

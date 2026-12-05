@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
  * own value text, which opens a list of choices. Focus stays on the button; the highlighted choice is announced by
  * aria-activedescendant. Keys: Enter, Space, Down or Up open it; in the list, Up, Down, Home, End and a first letter
  * move the highlight, Enter or Space chooses, Escape closes without choosing, Tab chooses and moves on. Styles:
- * .field.select and .listbox in components/booking/booking.css.
+ * .field.select and .listbox in components/booking/booking.css. The list is in the page only while open, and
+ * aria-controls names it only then (the UX Consultant's C6, design a01a772c).
  */
 export function ChoiceSelect({
   id,
@@ -94,7 +95,7 @@ export function ChoiceSelect({
         aria-labelledby={`${labelId} ${id}-value`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={`${id}-list`}
+        aria-controls={open ? `${id}-list` : undefined}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
@@ -105,7 +106,8 @@ export function ChoiceSelect({
         <span id={`${id}-value`}>{value || placeholder}</span>
         <span className="chev" aria-hidden="true" />
       </button>
-      <ul className="listbox" id={`${id}-list`} role="listbox" aria-labelledby={labelId} ref={list} hidden={!open}>
+      {open && (
+      <ul className="listbox" id={`${id}-list`} role="listbox" aria-labelledby={labelId} ref={list}>
         {choices.map((c, i) => (
           <li
             id={`${id}-opt-${i}`}
@@ -121,6 +123,7 @@ export function ChoiceSelect({
           </li>
         ))}
       </ul>
+      )}
     </div>
   );
 }

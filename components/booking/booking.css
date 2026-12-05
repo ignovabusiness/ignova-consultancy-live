@@ -94,7 +94,6 @@ textarea.field { resize: vertical; min-height: 8rem; }
 .bk-done h2 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.05; }
 .bk-done .lede { font-size: 1.125rem; color: var(--grey-700); } .bk-done p { margin: 0; } .bk-done .n.sq { margin-top: 0.5rem; }
 /* The hero panel's two fallback buttons. */
-.hero-panel .actions { gap: 0.625rem; }
 /* The form's own additions: the summary heading's size, buttons that look like links, the Turnstile holder, and the
    booking card's labels. */
 .bk-side h2.label-caps { font-size: 0.8125rem; }
@@ -107,5 +106,10 @@ button.link.as-link { background: none; border: 0; padding: 0; font: inherit; fo
 .ts-holder:empty { width: 100%; max-width: 18.75rem; height: 0.25rem; border-radius: 0.25rem; background: var(--grey-100); }
 /* A field or day focused by an Edit button lands clear of the sticky header, its label in view (the UX Consultant's S2). */
 .bk .field, .bk .day { scroll-margin-top: 7rem; }
-/* The section waits, hidden, in the fallback: only its status region is in it (S3). */
-.bk[hidden] { display: none; }
+/* The fallback, in the form's place (design a01a772c, (d)). */
+.bk-fallback { display: grid; gap: 1rem; align-content: start; }
+.bk-fallback h2 { margin: 0; }
+.bk-fallback p { margin: 0; }
+.bk-fallback .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; }
+/* The hidden field (DEC-412): off the screen, out of the tab order and hidden from assistive technology. */
+.bk-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }

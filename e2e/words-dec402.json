@@ -1095,13 +1095,6 @@
   },
   {
    "source": "app/book/page.tsx",
-   "text": "Your name, work email and the time you choose are held by Microsoft Bookings, in Ignova's own Microsoft 365, and used to run the call. The",
-   "pages": [
-    "/book/"
-   ]
-  },
-  {
-   "source": "app/book/page.tsx",
    "text": "privacy notice",
    "pages": [
     "/book/"
@@ -2599,7 +2592,7 @@
    ]
   },
   {
-   "source": "components/page-hero.tsx",
+   "source": "components/page-open.tsx",
    "text": "A free, 30-minute conversation over Teams. No obligation or commitment needed. Supporting UK businesses.",
    "pages": [
     "/services/",
@@ -2625,13 +2618,6 @@
   {
    "source": "app/book/page.tsx",
    "text": "A free 30-minute consultation about one of your services or processes",
-   "pages": [
-    "/book/"
-   ]
-  },
-  {
-   "source": "app/book/page.tsx",
-   "text": "A free, 30-minute IT Service Management (ITSM) consultation over Teams about a service or process you want to improve: how it runs today, where it breaks, and whether Ignova can help. It costs nothing and commits you to nothing.",
    "pages": [
     "/book/"
    ]
@@ -3971,6 +3957,22 @@
     "/cookies/"
    ],
    "why": "the PM's Turnstile ruling of 5 December 2026 (DEC-409, tier 2): the booking form and its security check, worded on the cookie page and in the privacy notice"
+  },
+  {
+   "source": "app/book/page.tsx",
+   "text": "Your name, work email and the time you choose are held by Microsoft Bookings, in Ignova's own Microsoft 365, and used to run the call. The",
+   "pages": [
+    "/book/"
+   ],
+   "why": "DEC-411 (design a01a772c): the Book page is the white opener and the form; the hero's lede and its panel's privacy text are gone (the form's check step carries the privacy sentence)"
+  },
+  {
+   "source": "app/book/page.tsx",
+   "text": "A free, 30-minute IT Service Management (ITSM) consultation over Teams about a service or process you want to improve: how it runs today, where it breaks, and whether Ignova can help. It costs nothing and commits you to nothing.",
+   "pages": [
+    "/book/"
+   ],
+   "why": "DEC-411 (design a01a772c): the Book page is the white opener and the form; the hero's lede and its panel's privacy text are gone (the form's check step carries the privacy sentence)"
   }
  ]
 }
