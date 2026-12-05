@@ -58,7 +58,7 @@ test.describe("the Services menu (desktop)", () => {
   test("a link in it goes to the page and closes it", async ({ page }) => {
     await page.goto(`${REAL}/`);
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Services" }).click();
-    await page.locator("#services-menu").getByRole("link", { name: "All services →" }).click();
+    await page.locator("#services-menu").getByRole("link", { name: "Explore all services" }).click();
     await expect(page).toHaveURL(`${REAL}/services/`);
     await expect(page.locator("#services-menu")).toBeHidden();
   });
@@ -79,9 +79,9 @@ test.describe("the phone menu sheet", () => {
     await expect(sheet).toBeVisible();
     await expect(page.locator("body")).toHaveClass(/menu-open/);
     const services = sheet.locator("details");
-    await expect(services.getByRole("link", { name: "All services →" })).toBeHidden();
+    await expect(services.getByRole("link", { name: "Explore all services" })).toBeHidden();
     await services.locator("summary").click();
-    await expect(services.getByRole("link", { name: "All services →" })).toBeVisible();
+    await expect(services.getByRole("link", { name: "Explore all services" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(button).toBeFocused();
@@ -344,7 +344,7 @@ test.describe("the header's Book button by width (BUG-297)", () => {
 // BUG-298: from 1024 to 1279px the menu is a 2×2 grid; at 768px tall it ran off the bottom of the window. Open, it
 // fits in the window, or scrolls itself so its last link can be reached.
 test.describe("the Services menu in a short window (BUG-298)", () => {
-  for (const [width, height] of [[1024, 768], [1279, 768], [1024, 640]]) {
+  for (const [width, height] of [[1024, 768], [1279, 768], [1280, 800], [1024, 640]]) {
     test(`at ${width}×${height} the open menu fits, or scrolls to its last link`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto(`${REAL}/`);
@@ -353,8 +353,9 @@ test.describe("the Services menu in a short window (BUG-298)", () => {
       await expect(menu).toBeVisible();
       const last = menu.getByRole("link").last();
       const fits = await menu.evaluate((m) => m.getBoundingClientRect().bottom <= window.innerHeight);
-      // At 768px tall the tightened 2×2 menu fits as it is (about 640px), with nothing to scroll.
-      if (height === 768) expect(fits).toBe(true);
+      // From 768px tall the menu fits as it is, with nothing to scroll (checked again with the Founder's descriptions,
+      // 4 December 2026, and at 1280×800).
+      if (height >= 768) expect(fits).toBe(true);
       if (!fits) {
         // Otherwise the menu itself scrolls, inside the window.
         expect(await menu.evaluate((m) => m.scrollHeight > m.clientHeight && getComputedStyle(m).overflowY !== "visible")).toBe(true);
@@ -369,4 +370,25 @@ test.describe("the Services menu in a short window (BUG-298)", () => {
       if (!fits) expect(await menu.evaluate((m) => m.scrollTop)).toBeGreaterThan(0);
     });
   }
+});
+
+// The UX Consultant's review of 51b85ae (Coulds 2 and 3, the PM's ruling).
+test("from 1280px the four area lists start level, even when an area heading wraps", async ({ page }) => {
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${REAL}/`);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Services" }).click();
+    const tops = await page.locator("#services-menu .mega-col ul").evaluateAll((lists) => lists.map((l) => Math.round(l.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `${width}: ${tops}`).toBe(1);
+  }
+});
+
+test("on a phone each area's label links to its page, as a 44px target", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${REAL}/`);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.locator("#site-menu summary").click();
+  const groups = await page.locator("#site-menu a.group").evaluateAll((as) => as.map((a) => [a.textContent?.trim(), a.getAttribute("href"), a.getBoundingClientRect().height]));
+  expect(groups.map((g) => g[1])).toEqual(["/services/itsm-consultancy/", "/services/employee-lifecycle-management/", "/services/automation-and-productivity/", "/services/leadership-and-management/"]);
+  for (const g of groups) expect(g[2] as number, String(g[0])).toBeGreaterThanOrEqual(44);
 });

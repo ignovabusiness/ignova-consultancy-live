@@ -26,6 +26,20 @@ describe("the site's _headers, as Cloudflare Pages applies them", () => {
     expect(csp).toContain("form-action 'none'");
   });
 
+  it("give the booking form the site's policy plus Cloudflare Turnstile's script and frame, and nothing else (DEC-409)", () => {
+    const site = headersFor(rules, "/services/").get("content-security-policy");
+    const csp = headersFor(rules, "/book/").get("content-security-policy");
+    expect(csp).not.toContain(", "); // one policy, not the site's joined to it
+    const parts = (p) => new Map(p.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+    const want = parts(site);
+    want.set("script-src", [...want.get("script-src"), "https://challenges.cloudflare.com"]);
+    want.set("frame-src", ["https://challenges.cloudflare.com"]);
+    expect(Object.fromEntries(parts(csp))).toEqual(Object.fromEntries(want));
+    expect(parts(csp).get("connect-src")).toEqual(parts(site).get("connect-src")); // the form calls only /api/book
+    for (const other of ["/", "/contact/", "/booking/", "/admin/index.html"]) expect(headersFor(rules, other).get("content-security-policy")).not.toContain("challenges.cloudflare.com");
+    expect(headersFor(rules, "/book/").get("cross-origin-opener-policy")).toBe("same-origin");
+  });
+
   it("join a repeated header and honour a removal", () => {
     const r = parseHeaders("/*\n  X-A: one\n/a/*\n  X-A: two\n  ! X-B\n/*\n  X-B: three\n");
     expect(headersFor(r, "/a/x").get("x-a")).toBe("one, two");

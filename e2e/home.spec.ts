@@ -52,14 +52,14 @@ for (const viewport of WIDTHS) {
       const edge = await right(page, ".hero-ph");
       expect(await right(page, "#what .ledes")).toBe(edge);
       expect(await right(page, "#what .row")).toBe(edge);
-      expect(await right(page, "#why .ledes")).toBe(edge);
+      expect(await right(page, "#jml .ledes")).toBe(edge);
       expect(await right(page, "#jml .cols-4")).toBe(edge);
       expect(await problems()).toEqual([]);
     });
 
     test("the openers sit beside their ledes from 1024px, the heading first in the page", async ({ page }) => {
       await page.goto(`${REAL}/`);
-      for (const id of ["what", "why"]) {
+      for (const id of ["what", "jml"]) {
         const h2 = await page.locator(`#${id} .opener h2`).boundingBox();
         const ledes = await page.locator(`#${id} .opener .ledes`).boundingBox();
         if (viewport.width >= 1024) expect(ledes!.x, id).toBeGreaterThan(h2!.x + h2!.width - 1);
@@ -133,7 +133,7 @@ test("headings are in Schibsted Grotesk, text in Manrope, and Caveat is for the 
 test("labels are typed in sentence case and shown in capitals", async ({ page }) => {
   await page.goto(`${REAL}/`);
   const labels = await page.locator("main .label-caps").evaluateAll((els) => els.map((e) => ({ text: e.textContent ?? "", transform: getComputedStyle(e).textTransform })));
-  expect(labels.length).toBeGreaterThan(12); // 14 since DEC-403: the What we do rows have no label
+  expect(labels.length).toBe(11); // the Founder's wording of 4 December: the descriptor, two plate labels, the four stages, Hourly consultancy, Design, Advise, Empower
   for (const l of labels) {
     expect(l.transform, l.text).toBe("uppercase");
     expect(/^[A-Z]{2,4}$/.test(l.text) || l.text !== l.text.toUpperCase(), l.text).toBe(true);

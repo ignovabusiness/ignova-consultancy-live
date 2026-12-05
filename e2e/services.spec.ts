@@ -112,7 +112,7 @@ test.describe("Services, the content", () => {
     await page.goto(`${REAL}/services/leadership-and-management/`);
     await expect(page.locator("h1")).toHaveText("Better leadership, stronger teams");
     await expect(page.locator(".page-hero .label-caps").first()).toHaveText("Leadership and Management");
-    await expect(page.locator("main h2")).toContainText(["Management coaching", "Culture assessment", "Business case generation"]);
+    await expect(page.locator("main h2")).toContainText(["Management coaching", "Culture assessment", "Business case development"]);
     // The PM's ruling on F5: the drafted lists are on the page, marked, until the Founder confirms them.
     for (const id of ["management-coaching", "culture-assessment"]) {
       await expect(page.locator(`#${id} .draft-marker`)).toHaveText("Draft for the Founder's review");

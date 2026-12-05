@@ -159,7 +159,7 @@ export function Header() {
                 {AREAS.map((area) => (
                   <div className="mega-col" key={area.slug}>
                     <Link className="mega-cat" href={areaHref(area)} onClick={close}>
-                      {area.name} →
+                      {area.name}
                     </Link>
                     <ul>
                       {area.offerings.map((o) => (
@@ -176,10 +176,10 @@ export function Header() {
               </div>
               <div className="mega-foot">
                 <Link className="link" href="/services/" onClick={close}>
-                  All services →
+                  Explore all services
                 </Link>
-                <Link className="link" href="/book/" onClick={close}>
-                  <Keep>Book a free 30-minute consultation</Keep> →
+                <Link className="link" href="/book/" aria-current={current("/book/")} onClick={close}>
+                  <Keep>Book a free 30-minute consultation</Keep>
                 </Link>
               </div>
             </div>
@@ -226,7 +226,9 @@ export function Header() {
           </summary>
           {AREAS.map((area) => (
             <div key={area.slug}>
-              <p className="group">{area.name}</p>
+              <Link className="group" href={areaHref(area)} onClick={close}>
+                {area.name}
+              </Link>
               <ul>
                 {area.offerings.map((o) => (
                   <li key={o.id}>
@@ -239,7 +241,7 @@ export function Header() {
             </div>
           ))}
           <Link className="all" href="/services/" onClick={close}>
-            All services →
+            Explore all services
           </Link>
         </details>
         {NAV.map((n) => (

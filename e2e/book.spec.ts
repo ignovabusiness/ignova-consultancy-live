@@ -55,7 +55,7 @@ test("the hero has no buttons; before launch the panel says to email, its one bu
 
 test("the page ends with How we work with you before the footer: no close", async ({ page }) => {
   await page.goto(`${REAL}/book/`);
-  expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-hero dark dark-hero", "plate white", "plate chalk"]);
+  expect(await page.locator("main > section").evaluateAll((els) => els.map((e) => e.className))).toEqual(["page-hero dark dark-hero", "plate white bk", "plate white", "plate chalk"]); // bk: the booking form's section, hidden here
   await expect(page.locator("main > section").last().locator("h2")).toHaveText("How we work with you");
   await expect(page.locator("main .step-card")).toHaveCount(4);
   await expect(page.locator("main .hourly")).toHaveCount(1);

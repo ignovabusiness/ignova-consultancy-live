@@ -9,6 +9,12 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin
 
+# The booking form (DEC-409): the site's policy, plus Cloudflare Turnstile's script and its frame. Nothing else
+# changes: the form calls only /api/book, so connect-src stays as it is. scripts/headers.test.mjs keeps the two in step.
+/book/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+
 # The blog editor (Decap CMS): never indexed; it talks to GitHub's API and shows GitHub's pictures; its sign-in opens
 # a popup that must keep its opener, so this path allows popups. Decap's styles are inline; its scripts are the
 # site's own (DEC-389: no CDN).

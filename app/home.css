@@ -27,3 +27,5 @@
 .home .row .d { display: grid; gap: 0.625rem; align-content: start; min-width: 0; }
 .home .row .offerings { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0; font-size: 0.875rem; font-weight: 600; color: var(--charcoal); }
 .home .row .offerings li:not(:last-child)::after { content: "·" / ""; margin: 0 0.5rem; color: var(--ember-700); }
+/* The specialism's link to its page, under the four columns (the Founder's wording of 4 December 2026). */
+.home #jml .jml-more { margin-top: 2rem; }

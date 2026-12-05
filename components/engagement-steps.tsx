@@ -5,29 +5,29 @@ import { Keep, keepTogether } from "./keep";
 export type EngagementStep = { label: string; text: string; cost?: string };
 
 /**
- * How we work with you: the four stages, in order, in 07's words with each stage's cost to the client (DEC-403 S4 and
- * C3, design a88aea74; "discovery session", "five working days"; contractions kept, DEC-386). Every stage has a cost, so
- * every card shows one; if one ever has none, the line comes off all of them.
+ * How we work with you: the four stages, in order, in the Founder's wording of 4 December 2026 (one description on every
+ * page, the PM's ruling), with each stage's cost to the client from 07 (DEC-403 C3). The Services hub and Book show the
+ * costs on every card; Home shows none (all or none per page).
  */
 export const WORK_STEPS: readonly EngagementStep[] = [
   {
     label: "Engage",
-    text: "A free 30-minute introductory call to understand your business and what you're looking to achieve. We're happy to offer initial guidance, with no obligation to proceed if your question is answered or you decide we're not the right fit.",
+    text: "Choose a time for a free 30-minute Teams consultation. Tell us what's happening and what you'd like to improve. If the conversation answers your question, we can leave it there.",
     cost: "Free",
   },
   {
     label: "Discover",
-    text: "A free 60-minute discovery session to explore your specific challenge, requirements and desired outcomes. If you want to proceed, Ignova will provide a Statement of Work within five working days. We'll discuss and refine this with you before any commitment is made.",
+    text: "If a closer look would help, we'll offer a free one-hour discovery session to explore one piece of work. If you'd like to proceed, we'll send you a high-level Statement of Work within five working days of that session. It sets out the proposed scope, timings and estimated cost for you to review.",
     cost: "Free",
   },
   {
     label: "Delivery",
-    text: "Once the Statement of Work is signed, we work with your stakeholders to deliver the agreed activities and outcomes. Progress, responsibilities and any changes to scope are managed throughout the engagement.",
+    text: "Once the Statement of Work is agreed and signed, we work with your team on the agreed activities. We keep you informed about progress and discuss any proposed changes to the scope with you.",
     cost: "As agreed in the Statement of Work",
   },
   {
     label: "Improvement",
-    text: "We identify and document additional improvement opportunities throughout the engagement. On completion, we provide a summary of findings and recommendations for future consideration.",
+    text: "At the end of the engagement, we summarise what we found, hand over the agreed work and set out any further improvements for you to consider.",
     cost: "Included",
   },
 ];
@@ -56,13 +56,17 @@ export function EngagementSteps({ steps, stagger = 120 }: { steps: readonly Enga
   );
 }
 
-/** The white strip after the steps: consultancy by the hour (07's words, DEC-403 S4). */
-export function HourlyNote() {
+/** The hourly note's words (the Founder's wording of 4 December 2026; one description everywhere, the PM's ruling). */
+export const HOURLY_TEXT =
+  "If you need advice on a specific question or help with a small piece of work, consultancy is available by the hour. We agree the work and expected time with you before we start.";
+
+/** The white strip after the steps: consultancy by the hour. */
+export function HourlyNote({ text = HOURLY_TEXT }: { text?: string }) {
   return (
     <div className="hourly" {...reveal()}>
       <Label>Hourly consultancy</Label>
       <p className="muted">
-        <Keep>Consultancy is available on an hourly basis for clients who need ad-hoc advice or small works. The work and expected time commitment are agreed before it begins.</Keep>
+        <Keep>{text}</Keep>
       </p>
     </div>
   );
@@ -70,15 +74,16 @@ export function HourlyNote() {
 
 /**
  * "How we work with you" as one chalk plate (Home, the Services hub and Book; DEC-402): the heading, the four steps and
- * the hourly note, the same words everywhere. A page may add a label above the heading (the hub's "How it works").
+ * the hourly note, the same words everywhere. Home passes the stages without their costs. A page may add a label above
+ * the heading (the hub's "How it works").
  */
-export function HowWeWork({ id, label }: { id?: string; label?: string }) {
+export function HowWeWork({ id, label, steps = WORK_STEPS, hourly = HOURLY_TEXT }: { id?: string; label?: string; steps?: readonly EngagementStep[]; hourly?: string }) {
   return (
     <Plate theme="chalk" id={id}>
       <div className="wrap">
         <Opener label={label} heading="How we work with you" />
-        <EngagementSteps steps={WORK_STEPS} />
-        <HourlyNote />
+        <EngagementSteps steps={steps} />
+        <HourlyNote text={hourly} />
       </div>
     </Plate>
   );

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HowWeWork } from "~/components/engagement-steps";
+import { HowWeWork, WORK_STEPS } from "~/components/engagement-steps";
 import { PageMotion } from "~/components/motion";
 import { HandQuote, HeroPlaceholder, Label, Opener, Plate, reveal } from "~/components/plates";
 import { seoMetadata } from "~/lib/seo";
@@ -14,11 +14,12 @@ export const metadata: Metadata = seoMetadata("/");
 const STAGGER = 110;
 
 /**
- * Home, in the Founder's own wording of 3 December 2026 (DEC-394), aligned with the company documents of 4 December
- * (DEC-403, design 778ea2ee: the four service areas), with the PM's corrections. The
- * Founder's contractions and capitals are kept (DEC-386). The layout is design e7 (DEC-400; round 7's page, e6, which
- * round 8 left unchanged for Home): a dark hero, then full-width plates. Labels are typed in sentence case and shown in
- * capitals by the stylesheet, so screen readers read them as words. Styles: app/plates.css (shared) and app/home.css (Home's own layout); pieces: components/plates.tsx.
+ * Home, in the Founder's own wording of 4 December 2026 (project/design/consultancy-home/HOME-WORDING-FOUNDER-2026-12-04.md
+ * in the platform repository), word for word, with the PM's one change ("more than 10 years", 04 Tone of Voice).
+ * Apostrophes are typed straight, as everywhere on the site; the Founder's contractions are kept (DEC-386). The layout
+ * is design e7 (DEC-400; round 7's page, e6, which round 8 left unchanged for Home): a dark hero, then full-width plates.
+ * Labels are typed in sentence case and shown in capitals by the stylesheet, so screen readers read them as words.
+ * Styles: app/plates.css (shared) and app/home.css (Home's own layout); pieces: components/plates.tsx.
  */
 export default function Home() {
   return (
@@ -35,9 +36,9 @@ export default function Home() {
               </span>
             </h1>
             <p className="lede">
-              Ignova helps businesses identify and address inefficiencies in their IT services and processes. We design better ways of working and help make improvements sustainable. We
-              work with the tools you already have and recommend alternatives only where there is a clear business need.
+              {"Ignova is an independent IT Service Management (ITSM) consultancy for small and medium-sized businesses across the UK. We help you reduce manual work, make better use of the tools you already have and agree who's responsible when work passes between teams."}
             </p>
+            <p className="lede">Our specialism is employee lifecycle management, from getting a new starter ready for day one to recovering equipment when someone leaves.</p>
             <div className="actions">
               <Link className="btn primary big" href="/book/" data-forward>
                 <span>
@@ -48,9 +49,7 @@ export default function Home() {
                 Explore our services
               </Link>
             </div>
-            <p className="note">
-              <Keep>A free, 30-minute conversation over Teams. No obligation or commitment needed. Supporting UK businesses.</Keep>
-            </p>
+            <p className="note">{"A conversation over Teams about one thing you'd like to improve. No obligation."}</p>
           </div>
           <HeroPlaceholder />
         </div>
@@ -63,15 +62,10 @@ export default function Home() {
             labelSquare={false}
             heading="More control. Less administration."
             ledes={
-              <>
-                <p className="lede">
-                  {"IT Service Management (ITSM) isn't about adding excessive controls or complex systems. It's about having the right processes, responsibilities and information in place so that the right things happen at the right time."}
-                </p>
-                <p className="lede">
-                  We focus on practical expertise, straightforward advice and meaningful improvements. The aim is to make things better in a way that is achievable and proportionate to the
-                  business.
-                </p>
-              </>
+              <p className="lede">
+                A request sits in a queue because two teams each think the other owns it. A manager updates a spreadsheet, then enters the same details into a service management
+                platform. We work with the people doing those jobs to understand where the extra work comes from and how to make the process simpler.
+              </p>
             }
           />
           <div className="rows">
@@ -86,11 +80,6 @@ export default function Home() {
                 </div>
                 <div className="d">
                   <p className="muted">{item.text}</p>
-                  <ul className="offerings">
-                    {item.offerings.map((o) => (
-                      <li key={o}>{o}</li>
-                    ))}
-                  </ul>
                 </div>
               </div>
             ))}
@@ -103,11 +92,10 @@ export default function Home() {
           <Opener
             label="Our specialism"
             labelSquare={false}
-            heading="Joiners, movers, leavers and equipment returns"
+            heading="From new hire to final equipment return"
             ledes={
               <p className="lede">
-                We specialise in connecting joiners, movers, leavers and equipment returns into one coordinated, accountable process. Clear responsibilities, consistent hand-offs and
-                better control at every stage.
+                {"A new starter needs a laptop and the right access on their first day. When they change role, some of that access may need to change too. When they leave, someone needs to close their accounts and check their equipment comes back. We help HR, IT and line managers connect those steps so each action has an owner and everyone can see what's outstanding."}
               </p>
             }
           />
@@ -119,47 +107,26 @@ export default function Home() {
               </div>
             ))}
           </div>
+          <div className="actions jml-more" {...reveal()}>
+            <Link className="btn secondary" href="/services/employee-lifecycle-management/">
+              Explore Employee Lifecycle Management
+            </Link>
+          </div>
         </div>
       </Plate>
 
-      <HowWeWork id="work" />
+      <HowWeWork id="work" steps={WORK_STEPS.map(({ label, text }) => ({ label, text }))} />
 
       <Plate theme="white" id="do">
         <div className="wrap">
-          <Opener
-            heading="How we do it"
-            ledes={
-              <p className="lede">
-                Our approach combines practical design, independent advice and knowledge sharing to deliver improvements that work for your business and the people within it.
-              </p>
-            }
-          />
+          <Opener heading="How we help your team make a change" />
           <div className="cols-3">
-            <div className="col stmt" {...reveal(0)}>
-              <Label as="h3">Design</Label>
-              <p className="muted">
-                We assess existing processes and design practical improvements aligned with ITIL best practice. This may include workflows, service models, governance, roles and
-                responsibilities, and opportunities for platform optimisation and automation.
-              </p>
-              <p className="muted">
-                Our focus is on improvements that work for your business and the people who use them. We are independent of vendors and recommend the approach and technology that work
-                best for your business.
-              </p>
-            </div>
-            <div className="col stmt" {...reveal(STAGGER)}>
-              <Label as="h3">Advise</Label>
-              <p className="muted">
-                We provide independent, practical advice to help you decide what needs to change, why it matters and how best to approach it. This includes prioritised recommendations,
-                platform and technology options, implementation roadmaps, timescales, cost considerations and business cases.
-              </p>
-            </div>
-            <div className="col stmt" {...reveal(2 * STAGGER)}>
-              <Label as="h3">Empower</Label>
-              <p className="muted">
-                Sustainable improvement depends on people understanding and supporting change. We engage stakeholders, explain proposed improvements and share knowledge through
-                practical guidance. Our aim is to give your teams the understanding and confidence to take ownership and sustain the changes.
-              </p>
-            </div>
+            {HOW.map((item, i) => (
+              <div className="col stmt" key={item.label} {...reveal(i * STAGGER)}>
+                <Label as="h3">{item.label}</Label>
+                <p className="muted">{item.text}</p>
+              </div>
+            ))}
           </div>
           <HandQuote before="We believe that technology enables change, but " underlined="people make it happen" after="." />
         </div>
@@ -167,18 +134,10 @@ export default function Home() {
 
       <Plate theme="grey" id="why">
         <div className="wrap">
-          <Opener
-            heading="Why choose Ignova"
-            ledes={
-              <p className="lede">
-                We offer practical expertise, straightforward advice and meaningful improvement. We focus on delivering realistic improvements rather than promises of perfection.
-              </p>
-            }
-          />
+          <Opener heading="Why choose Ignova?" />
           <div className="cols-3">
             {WHY.map((item, i) => (
-              <div className="col stmt" key={item.label} {...reveal(i * STAGGER)}>
-                <Label>{item.label}</Label>
+              <div className="col stmt" key={item.heading} {...reveal(i * STAGGER)}>
                 <h3>{item.heading}</h3>
                 <p className="muted">{item.text}</p>
               </div>
@@ -190,16 +149,12 @@ export default function Home() {
       <Plate theme="dark" className="end">
         <div className="wrap close">
           <h2 data-wipe="">
-            <span className="w">What could your business do with fewer manual processes and more effective ways of working?</span>
+            <span className="w">Which process takes more chasing than it should?</span>
           </h2>
           <p className="lede" {...reveal()}>
-            You probably already know which processes take too much time, rely on too many people or never seem to run quite as smoothly as they should.
-          </p>
-          <p className="lede strong" {...reveal()}>
-            {"Let's talk about making them better."}
-          </p>
-          <p className="lede" {...reveal()}>
-            <Keep>A free, remote 30-minute consultation. No obligation. No sales push. Just a straightforward conversation about your business and how Ignova could help.</Keep>
+            <Keep>
+              {"Perhaps it's the laptop that hasn't come back, the approval sitting in someone's inbox or the request that keeps moving between teams. Bring one example to a free 30-minute Teams call. We'll talk through what happens today and where a change might help."}
+            </Keep>
           </p>
           <div className="actions">
             <Link className="btn primary big" href="/book/" data-forward>
@@ -211,79 +166,85 @@ export default function Home() {
               Contact us
             </Link>
           </div>
-          <p className="small">Remote consultations offered throughout the United Kingdom.</p>
+          <p className="small">We work remotely with businesses throughout the UK.</p>
         </div>
       </Plate>
     </main>
   );
 }
 
-/**
- * What we do: the four service areas, each named as its page is (08's title case, DEC-403 S7) and linked to it, with
- * 07's description and offerings (design 778ea2ee).
- */
+/** What we do: the four service areas, each named as its page is (DEC-403 S7) and linked to it. */
 const WHAT = [
   {
     heading: "ITSM Consultancy",
     href: "/services/itsm-consultancy/",
-    text: "Practical IT service management consultancy focused on improving processes, service delivery and operational efficiency.",
-    offerings: ["Process design and improvement", "Assessment and health checks", "Service desk implementation"],
+    text: "Understand how your IT services run today and decide what to improve first. We review existing services, redesign processes and help teams set up or improve their service desk.",
   },
   {
     heading: "Employee Lifecycle Management",
     href: "/services/employee-lifecycle-management/",
-    text: "Improve the management of the employee lifecycle, from joining the organisation to leaving and returning equipment.",
-    offerings: ["Joiners", "Movers", "Leavers", "Equipment returns", "Full lifecycle"],
+    text: "Connect HR, IT and line managers so they know what needs to happen when someone joins, changes role or leaves, including who follows up on equipment returns.",
   },
   {
     heading: "Automation and Productivity",
     href: "/services/automation-and-productivity/",
-    text: "Reduce manual work and make everyday processes easier to manage. We help you simplify how work gets done and make better use of the tools you already have.",
-    offerings: ["Automation recommendations", "Workflow simplification", "Automation design and rollout", "Productivity tool optimisation", "Handover and ongoing improvement"],
+    text: "Reduce time spent copying information, routing requests and chasing approvals. We help you simplify the work, then design and test automations for the steps that need them.",
   },
   {
     heading: "Leadership and Management",
     href: "/services/leadership-and-management/",
-    text: "Support managers and leaders in developing effective teams, improving management practices and making informed business decisions.",
-    offerings: ["Management coaching", "Culture assessment", "Business case generation"],
+    text: "Give managers practical support with the challenges their teams face. We offer management coaching, assess how people work together and help build business cases for proposed changes.",
   },
 ];
 
-/** The specialism: the four parts of the employee lifecycle, in 07's words (DEC-403; Movers without "ensure", F3). */
+/** The specialism: the four parts of the employee lifecycle. */
 const JML = [
   {
     heading: "Joiners",
-    text: "Design and improve processes for joiners to coordinate account creation, access, equipment and IT readiness. Establish clear responsibilities, hand-offs and timings so new starters have what they need from day one.",
+    text: "Work back from the start date. Agree who requests equipment and access, who approves them and who checks everything is ready for the new starter.",
   },
   {
     heading: "Movers",
-    text: "Improve processes for managing changes in role, team or responsibilities. Access, permissions and equipment are reviewed, updated or removed as appropriate, with clear ownership and records.",
+    text: "When someone changes role, review what they need to gain, keep or give up. Agree who will make the changes and check they're complete.",
   },
   {
     heading: "Leavers",
-    text: "Design and improve processes for leavers covering access removal, account closure, equipment recovery and outstanding actions. Establish clear deadlines, responsibilities and escalation routes to support a controlled exit.",
+    text: "Agree when accounts should close and access should end. Record what's been done and who will follow up on anything still open.",
   },
   {
     heading: "Equipment returns",
-    text: "Establish effective processes for tracking, recovering and recording company equipment. Define ownership, return methods, reminders and escalation for items that remain outstanding.",
+    text: "Confirm what needs to come back and give the employee a practical way to return it. Agree who will follow up if collection falls through and who will confirm the equipment has arrived.",
   },
 ];
 
-/** Why choose Ignova: three statements. */
+/** How we help your team make a change: Design, Advise and Empower. */
+const HOW = [
+  {
+    label: "Design",
+    text: "We ask the people doing the work to walk us through a recent example. Where did the request start? Who picked it up? Where did it wait? Together, we work out which steps need to change and who should own them.",
+  },
+  {
+    label: "Advise",
+    text: "We explain what we'd change first, why it matters and what it would take. Where there's more than one sensible option, we set out the costs, effort and trade-offs so you can decide.",
+  },
+  {
+    label: "Empower",
+    text: "We involve the people who'll use the new process and give them practical guidance on running it. Your team should know who looks after it, what to do when something goes wrong and how to adjust it as the business changes.",
+  },
+];
+
+/** Why choose Ignova? Three statements. */
 const WHY = [
   {
-    label: "Independent advice",
-    heading: "Your business. Your tools. Your decisions.",
-    text: "We don't push third-party platforms or vendors if they aren't needed. We look at what you already use and how it could work better, recommending alternatives only where there is a clear business need.",
+    heading: "Independent advice",
+    text: "We start with the tools you already use. If a different platform would serve your business better, we explain why. Our advice is independent of software vendors.",
   },
   {
-    label: "People-focused",
-    heading: "Technology and processes are only part of the answer.",
-    text: "Technology can enable improvement, but people make it happen. We involve the people affected, share knowledge and help build understanding and ownership of new ways of working.",
+    heading: "Experience across IT and operations",
+    text: "Ignova draws on more than 10 years of professional experience in IT service management, IT operations and strategic delivery across multi-site and remote organisations.",
   },
   {
-    label: "Less administration, more control",
-    heading: "Results you can see.",
-    text: "Less manual administration and duplicated effort. Fewer missed activities and process failures. Better visibility, ownership and accountability. Improvements that people understand and continue to use.",
+    heading: "An approach that fits your business",
+    text: "A process has to work with the people, time and tools you have. We distinguish changes your team can make now from improvements that need more planning or investment.",
   },
 ];

@@ -4,9 +4,10 @@
  * its chunks from node_modules (pinned in package.json, never a CDN), this folder's admin page and previews, the
  * site's CSS for the previews, and config.yml filled from the build's settings:
  *   NEXT_PUBLIC_SITE_URL   the site's origin, https://host (http://localhost:port allowed for local checks)
- *   DECAP_REPO             owner/name of the repository the editor commits to (default ignovabusiness/ignova)
+ *   DECAP_REPO             owner/name of the repository the editor commits to (default ignovabusiness/ignova-consultancy,
+ *                          the site's own repository since DEC-406)
  *   DECAP_BRANCH           its branch (default main)
- *   DECAP_CONTENT_ROOT     this folder's path inside that repository, "consultancy/" today, "" once lifted out
+ *   DECAP_CONTENT_ROOT     the site's folder inside that repository: "" (the root, the default since DEC-406)
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -23,9 +24,9 @@ export function siteOrigin(value) {
 
 /** The editor's settings from the environment, each checked. */
 export function editorSettings(env = process.env) {
-  const repo = (env.DECAP_REPO ?? "ignovabusiness/ignova").trim();
+  const repo = (env.DECAP_REPO ?? "ignovabusiness/ignova-consultancy").trim();
   const branch = (env.DECAP_BRANCH ?? "main").trim();
-  const root = env.DECAP_CONTENT_ROOT ?? "consultancy/";
+  const root = env.DECAP_CONTENT_ROOT ?? "";
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new Error(`DECAP_REPO must be owner/name (got "${repo}").`);
   if (!/^[A-Za-z0-9_./-]+$/.test(branch)) throw new Error(`DECAP_BRANCH is not a branch name (got "${branch}").`);
   if (root !== "" && !/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\/$/.test(root)) throw new Error(`DECAP_CONTENT_ROOT must be "" or a folder ending in "/" (got "${root}").`);

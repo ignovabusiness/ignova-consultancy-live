@@ -134,6 +134,12 @@ html.scrolled .topbar .rail { display: block; }
 .mega-col li a:hover { background: var(--grey-50); }
 .mega-col li a b { font-size: 0.875rem; font-weight: 700; }
 .mega-col li a span { font-size: 0.75rem; color: var(--site-text); line-height: 1.35; }
+/* From 1280px the four columns have room: the descriptions at the site's small text size (the Designer, 4 December 2026).
+   From 1024 to 1279px they stay at 12px, so the 2×2 menu fits a 768px-tall window without scrolling (BUG-298). */
+@media (min-width: 1280px) { .mega-col li a span { font-size: 0.875rem; line-height: 1.25rem; } }
+/* From 1280px the four area headings share one row, so the four lists start level even when a heading wraps ("Employee
+   Lifecycle Management", the UX Consultant's review of 51b85ae). */
+@media (min-width: 1280px) { .mega-col { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; align-content: start; } .mega-cat { align-self: start; } }
 .mega-foot { display: flex; gap: 1.5rem; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: 0.875rem; }
 /* BUG-298 (the Designer's pick): in the 2×2 grid two rows hold a five-offering column, so the spacing tightens there
    (about 640px tall, inside a 1024×768 window); the links stay 47px, over the 44px target. From 1280px nothing changes. */
@@ -154,6 +160,9 @@ html.scrolled .topbar .rail { display: block; }
 .sheet-menu details summary svg { width: 0.75rem; height: 0.75rem; color: var(--grey-500); transition: transform 0.15s; }
 .sheet-menu details[open] summary svg { transform: rotate(180deg); }
 .sheet-menu .group { margin: 0; padding: 0.625rem 0.75rem 0.125rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember-700); }
+/* Each area's label links to its page, as one 44px target (the UX Consultant's review of 51b85ae). */
+.sheet-menu a.group { display: flex; align-items: center; min-height: 2.75rem; padding-top: 0; padding-bottom: 0; text-decoration: none; }
+.sheet-menu a.group:hover { text-decoration: underline; }
 .sheet-menu details ul { list-style: none; margin: 0; padding: 0; }
 .sheet-menu details a { padding-left: 1.25rem; }
 .sheet-menu details a.all { font-weight: 700; padding-left: 0.75rem; margin-top: 0.25rem; border-top: 1px solid var(--rule); border-radius: 0; }

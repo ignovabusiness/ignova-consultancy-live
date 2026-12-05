@@ -1,0 +1,111 @@
+/* DEC-409: the booking form on /book/ (design a4697e4f, site/booking.py's CSS, ported as it stands; the review board's
+   rules left out). Imported by components/booking/booking.tsx. The shared day grid, time buttons and choice list
+   (components/day-grid.tsx, time-slots.tsx, choice-select.tsx) take their looks from here too. */
+.bk .bk-steps { list-style: none; margin: 1rem 0 2rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; }
+.bk .bk-steps li { display: inline-flex; align-items: center; gap: 0.625rem; font-size: 0.9375rem; font-weight: 600; color: var(--grey-650); min-height: 2.75rem; }
+.bk .bk-steps .num { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--grey-400); font-size: 0.875rem; font-weight: 700; color: var(--grey-650); }
+.bk .bk-steps li.cur { color: var(--charcoal); } .bk .bk-steps li.cur .num { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
+.bk .bk-steps li.done .num { border-color: var(--charcoal); color: var(--charcoal); }
+.bk-grid { display: grid; gap: 2rem; align-items: start; }
+.bk-grid > * { min-width: 0; }
+@media (min-width: 1024px) { .bk-grid.has-side { grid-template-columns: minmax(0, 1fr) 20rem; gap: 4rem; } .bk-grid.has-side .bk-form { grid-column: 1; grid-row: 1; } .bk-grid.has-side .bk-side { grid-column: 2; grid-row: 1; position: sticky; top: 5.5rem; } }
+.bk-form { display: grid; gap: 1.5rem; max-width: 44rem; }
+.bk-form h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.05; margin: 0; }
+.bk-form h2:focus-visible { outline-offset: 6px; }
+.bk-form h2, .bk-done h2 { scroll-margin-top: 5.5rem; }  /* focus lands clear of the sticky header */
+.bk .bk-steps .of { display: none; }
+@media (max-width: 639px) { .bk .bk-steps li:not(.cur) { display: none; } .bk .bk-steps .of { display: inline; margin-right: 0.25rem; } .bk .bk-steps li.cur { gap: 0.5rem; } }
+.bk-step { display: grid; gap: 1.75rem; }
+/* The "Your booking" card: the hero panel's shape, light. */
+.bk-side { display: grid; gap: 1rem; padding: 1.25rem 1.5rem; border: 1px solid var(--rule); border-radius: 0 1.25rem 0 0; background: var(--grey-50); align-content: start; }
+
+.bk-side .link { display: inline-flex; align-items: center; min-height: 2.75rem; width: fit-content; font-size: 0.9375rem; }
+.kv.light div { grid-template-columns: 5.5rem minmax(0, 1fr); border-top-color: var(--rule); font-size: 0.9375rem; }
+.kv.light dt { color: var(--grey-650); } .kv.light dd { color: var(--charcoal); font-weight: 600; }
+.kv.light.one div { grid-template-columns: minmax(0, 1fr); } .kv.light.one dd { font-weight: 500; }
+.cf .kv.light div { grid-template-columns: 7.5rem minmax(0, 1fr); }
+.cf .kv.light.one div { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1023px) { .bk-side .kv.light div:nth-child(n+3) { display: none; } .bk-side.s1, .bk-side.s3 { display: none; } }  /* step 1: nothing to remind of yet; step 3: the form repeats it (UX Consultant, Could 2) */  /* on a phone the card is a short reminder above the form: date and time only */
+/* The day grid (new shared component). */
+.days { display: grid; gap: 0.75rem; }
+.days-head { display: grid; gap: 0.25rem; } .days-head h3 { margin: 0; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; } .days-head p { margin: 0; }
+.day-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; max-width: 26rem; }
+.day-grid .wd { text-align: center; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--grey-650); padding: 0.25rem 0; }
+.day { display: grid; place-items: center; align-content: center; gap: 0.125rem; min-height: 3rem; border: 1px solid var(--grey-300); border-radius: 0.5rem; background: var(--white); color: var(--charcoal); font: inherit; font-weight: 700; cursor: pointer; padding: 0.25rem 0; }
+.day .num { font-size: 1rem; line-height: 1; } .day .td { font-size: 0.5625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ember-700); line-height: 1; }
+.day:hover { border-color: var(--charcoal); }
+.day.sel { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); } .day.sel .td { color: #ffb08f; }
+.day.off { border-color: transparent; background: transparent; color: var(--grey-500); font-weight: 500; cursor: not-allowed; }
+.day.off .num { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.day.blank { min-height: 3rem; border-color: transparent; background: transparent; }
+/* The time buttons (new shared component). */
+.times { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 0.5rem; }
+.times legend { padding: 0; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; margin-bottom: 0.25rem; }
+.times p { margin: 0; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: 0.5rem; margin-top: 0.25rem; }
+.slot { min-height: 2.75rem; border: 1px solid var(--grey-500); border-radius: 0.5rem; background: var(--white); color: var(--charcoal); font: inherit; font-size: 0.9375rem; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+.slot:hover { border-color: var(--charcoal); }
+.slot.sel { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
+.slot.skel { border-color: transparent; background: var(--grey-100); animation: bk-pulse 1.2s ease-in-out infinite; }
+@keyframes bk-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .slot.skel { animation: none; } }
+.empty-times { margin: 0; padding: 1rem 1.25rem; border-radius: 0.5rem; background: var(--grey-50); border: 1px solid var(--rule); color: var(--charcoal); font-weight: 600; }
+/* Text fields and the choice list: the platform's FormSelect and DateField look (a bordered box; the ember focus ring). */
+.fields { display: grid; gap: 1.25rem; }
+.f { display: grid; gap: 0.375rem; }
+.f label { font-weight: 700; font-size: 0.9375rem; }
+.f .hint { margin: 0; font-size: 0.8125rem; color: var(--grey-650); }
+.f .err, .ts .err { margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--red-text); }
+.field { width: 100%; min-height: 3rem; padding: 0.625rem 0.875rem; border: 1px solid var(--grey-500); border-radius: 0.5rem; background: var(--white); color: var(--charcoal); font: inherit; font-size: 1rem; line-height: 1.5; }
+.field:hover { border-color: var(--charcoal); }
+.field:focus-visible { outline: 2px solid var(--ember-700); outline-offset: 1px; border-color: var(--ember-700); }
+textarea.field { resize: vertical; min-height: 8rem; }
+.f.has-err .field { border-color: var(--red-text); box-shadow: inset 0 0 0 1px var(--red-text); }
+.field.select { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; text-align: left; cursor: pointer; }
+.field.select.empty { color: var(--grey-650); }
+.field.select .chev { width: 0.625rem; height: 0.625rem; border-right: 2px solid var(--grey-650); border-bottom: 2px solid var(--grey-650); transform: rotate(45deg) translateY(-2px); flex: none; }
+.sel-wrap { position: relative; }
+.listbox { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 0.25rem); margin: 0; padding: 0.25rem; list-style: none; background: var(--white); border-radius: 0.5rem; box-shadow: 0 10px 30px -10px rgb(28 31 36 / 0.3), 0 0 0 1px rgb(28 31 36 / 0.1); max-height: 17rem; overflow-y: auto; }
+.listbox li { display: flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.375rem; font-size: 0.9375rem; cursor: pointer; }
+.listbox li.hl { background: var(--grey-50); }
+.listbox li[aria-selected="true"] { font-weight: 700; } .listbox li[aria-selected="true"]::after { content: "✓"; margin-left: auto; color: var(--ember-700); }
+.fields { max-width: 36rem; }  /* one column throughout: pairs misalign when a hint or an error sits above one of them (UX Consultant, Could 1) */
+.req { margin: 0; }
+/* Alerts: the ember block. */
+.alert { display: grid; gap: 0.375rem; padding: 1rem 1.25rem; border-left: 4px solid var(--ember-700); background: var(--ember-50); border-radius: 0 0.5rem 0.5rem 0; color: var(--charcoal); }
+.alert p, .alert ul { margin: 0; } .alert .alert-h { font-weight: 700; } .alert ul { padding-left: 1.25rem; display: grid; gap: 0.25rem; } .alert a { color: var(--charcoal); font-weight: 600; }
+@media (max-width: 499px) { .alert a { display: inline-flex; min-height: 2.75rem; align-items: center; } }
+/* The confirm step. */
+.cf { display: grid; gap: 0.75rem; padding-top: 1.25rem; border-top: 2px solid var(--charcoal); }
+.cf-h { display: flex; align-items: center; justify-content: space-between; gap: 1rem; } .cf-h h3 { margin: 0; } .cf-h .link { font-size: 0.9375rem; min-height: 2.75rem; min-width: 2.75rem; justify-content: center; display: inline-flex; align-items: center; padding: 0 0.5rem; margin-right: -0.5rem; }
+.ts { display: grid; gap: 0.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+.ts p { margin: 0; }
+.ts-slot { width: 100%; max-width: 18.75rem; height: 0.25rem; border-radius: 0.25rem; background: var(--grey-100); }
+.ts-panel { width: 18.75rem; max-width: 100%; height: 4.0625rem; display: flex; align-items: center; gap: 0.75rem; padding: 0 0.875rem; border: 1px solid var(--grey-300); border-radius: 0.25rem; background: var(--grey-50); font-size: 0.875rem; color: var(--charcoal); }
+.ts-box { width: 1.5rem; height: 1.5rem; border: 2px solid var(--grey-500); border-radius: 0.25rem; background: var(--white); flex: none; }
+.ts-mark { margin-left: auto; font-size: 0.6875rem; font-weight: 700; color: var(--grey-500); letter-spacing: 0.04em; }
+.bk-nav { margin-top: 0.5rem; }
+.bk .btn.big { min-height: 3.25rem; font-size: 1.0625rem; padding: 0 1.75rem; border-radius: 0.625rem; }
+@media (max-width: 499px) { .bk-nav .btn { flex: 1 1 100%; } }
+.bk .fine { font-size: 0.8125rem; color: var(--grey-650); }
+/* Booked. */
+.bk-done { display: grid; gap: 1.25rem; max-width: 44rem; padding: 2rem; border-radius: 0 1.5rem 0 0; background: var(--ember-50); }
+@media (min-width: 1024px) { .bk-done { padding: 2.5rem 3rem; } }
+.bk-done h2 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.05; }
+.bk-done .lede { font-size: 1.125rem; color: var(--grey-700); } .bk-done p { margin: 0; } .bk-done .n.sq { margin-top: 0.5rem; }
+/* The hero panel's two fallback buttons. */
+.hero-panel .actions { gap: 0.625rem; }
+/* The form's own additions: the summary heading's size, buttons that look like links, the Turnstile holder, and the
+   booking card's labels. */
+.bk-side h2.label-caps { font-size: 0.8125rem; }
+button.link.as-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; min-height: 2.75rem; width: fit-content; }
+.cf-h h3.label-caps { font-size: 0.8125rem; }
+.bk > .wrap > .bk-steps { margin-top: 1rem; }
+.bk .err { margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--red-text); }
+.listbox[hidden] { display: none; }
+/* Turnstile's place: the design's faint bar until Cloudflare puts its widget in (usually invisible; a small panel when a check is needed). */
+.ts-holder:empty { width: 100%; max-width: 18.75rem; height: 0.25rem; border-radius: 0.25rem; background: var(--grey-100); }
+/* A field or day focused by an Edit button lands clear of the sticky header, its label in view (the UX Consultant's S2). */
+.bk .field, .bk .day { scroll-margin-top: 7rem; }
+/* The section waits, hidden, in the fallback: only its status region is in it (S3). */
+.bk[hidden] { display: none; }

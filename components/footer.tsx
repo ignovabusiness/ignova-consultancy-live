@@ -54,7 +54,7 @@ export function Footer() {
           </nav>
         </div>
         <p className="legal">{legalLine(new Date().getFullYear())}</p>
-        <p className="legal-note">This site sets no cookies for visitors and shows no consent banner. Its visitor statistics are cookie-free.</p>
+        <p className="legal-note">This site sets no cookies for visitors and shows no consent banner. Its visitor statistics are cookie-free. On the Book page, a security check stores one item in your browser when you reach the final step to check and confirm a booking.</p>
       </div>
     </footer>
   );

@@ -161,12 +161,18 @@ describe("the functions folder (the Lead's review)", () => {
   };
   walk(root);
 
-  it("has handlers only at api/decap/auth and api/decap/callback; _lib exports none", () => {
+  it("has handlers only at the editor's sign-in and the booking form's three addresses (DEC-409); _lib exports none", () => {
     const withHandlers = files.filter((f) => /export\s+(const|async function|function)\s+onRequest/.test(readFileSync(path.join(root, f), "utf8")));
-    expect(withHandlers.sort()).toEqual(["api/decap/auth.ts", "api/decap/callback.ts"]);
+    expect(withHandlers.sort()).toEqual(["api/book/index.ts", "api/book/questions.ts", "api/book/slots.ts", "api/decap/auth.ts", "api/decap/callback.ts"]);
   });
 
-  it("logs nothing", () => {
-    for (const f of files) expect(readFileSync(path.join(root, f), "utf8"), f).not.toMatch(/console\./);
+  it("logs nothing, except the booking function's one outcome line (its fields are checked in booking.test.ts)", () => {
+    for (const f of files) {
+      const code = readFileSync(path.join(root, f), "utf8");
+      if (f === "_lib/booking.ts") {
+        expect(code.match(/console\.\w+\(/g), f).toEqual(["console.log("]);
+        expect(code, f).toContain("log: (line) => console.log(JSON.stringify(line))");
+      } else expect(code, f).not.toMatch(/console\./);
+    }
   });
 });

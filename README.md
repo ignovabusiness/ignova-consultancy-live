@@ -37,7 +37,7 @@ starts "Website editor:". Real personal details are never added by the team: the
 
 `npm run build` also puts the editor (Decap CMS, pinned in `package.json`) into `out/admin/`, with `admin/config.template.yml`
 filled from `NEXT_PUBLIC_SITE_URL`, `DECAP_REPO`, `DECAP_BRANCH` and `DECAP_CONTENT_ROOT` (see `scripts/copy-admin.mjs`;
-set `DECAP_CONTENT_ROOT=""` once the folder is its own repository). It runs in simple mode: no editorial workflow.
+with none set, the editor commits to `ignovabusiness/ignova-consultancy`, `main`, at the repository root). It runs in simple mode: no editorial workflow.
 Its security headers are in `public/_headers`; `npm run serve` applies them locally the way Cloudflare Pages does.
 
 ## Fonts

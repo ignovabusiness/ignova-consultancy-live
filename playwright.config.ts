@@ -19,7 +19,10 @@ export default defineConfig({
   timeout: 30_000,
   use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, trace: "off" },
   webServer: [
-    { command: `node e2e/sites.mjs real ${PORT}`, url: `${REAL}/`, timeout: 300_000, reuseExistingServer: false },
+    // The real build carries Cloudflare's published always-pass Turnstile test site key (public, not a secret), so the
+    // booking form starts wherever its tests answer /api/book (e2e/booking.spec.ts); elsewhere the function is absent
+    // and /book/ shows the fallback. An E2E_REUSE_BUILD build must have been built with it.
+    { command: `node e2e/sites.mjs real ${PORT}`, url: `${REAL}/`, timeout: 300_000, reuseExistingServer: false, env: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA" } },
     { command: `node e2e/sites.mjs sample ${PORT + 1}`, url: `${SAMPLE}/`, timeout: 300_000, reuseExistingServer: false },
   ],
 });

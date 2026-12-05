@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { ALLOWED } from "../.github/workflows/guards/editor-paths.mjs";
 import { editorSettings, fillConfig, siteOrigin } from "./copy-admin.mjs";
 
 const template = readFileSync(path.join(import.meta.dirname, "..", "admin", "config.template.yml"), "utf8");
@@ -27,16 +28,20 @@ describe("the editor's settings", () => {
 // Decap cannot check its own config under the editor's policy (no eval), so this does.
 describe("the editor's config", () => {
   it("is the GitHub backend in simple mode, signing in through the site's own helper", () => {
-    expect(config.backend).toMatchObject({ name: "github", repo: "ignovabusiness/ignova", branch: "main", base_url: "https://ignova.co.uk", auth_endpoint: "api/decap/auth" });
+    expect(config.backend).toMatchObject({ name: "github", repo: "ignovabusiness/ignova-consultancy", branch: "main", base_url: "https://ignova.co.uk", auth_endpoint: "api/decap/auth" });
     expect(config.publish_mode).toBeUndefined();
     for (const m of Object.values(config.backend.commit_messages)) expect(m).toMatch(/^Website editor: /);
   });
 
-  it("edits only the folders the CI path guard allows", () => {
-    const allowed = ["consultancy/content/insights", "consultancy/content/categories", "consultancy/content/authors"];
-    expect(config.collections.map((c) => c.folder).sort()).toEqual([...allowed].sort());
+  it("edits only the folders the CI path guard allows, at the repository root by default (BUG-301)", () => {
+    const allowed = ALLOWED.map((a) => a.replace(/\/$/, ""));
+    expect(config.collections.map((c) => c.folder).sort()).toEqual(["content/authors", "content/categories", "content/insights"]);
     const media = [config.media_folder, ...config.collections.map((c) => c.media_folder).filter(Boolean)].map((m) => m.replace(/^\//, ""));
-    for (const m of media) expect(["consultancy/public/insights", "consultancy/public/authors"]).toContain(m);
+    for (const f of [...config.collections.map((c) => c.folder), ...media]) expect(allowed).toContain(f);
+  });
+
+  it("with no settings at all, commits to the site's own repository at its root (BUG-301)", () => {
+    expect(editorSettings({})).toMatchObject({ REPO: "ignovabusiness/ignova-consultancy", BRANCH: "main", ROOT: "" });
   });
 
   it("has the article fields Insights reads (Dev 2's lib/insights.ts), with drafts on by default", () => {
