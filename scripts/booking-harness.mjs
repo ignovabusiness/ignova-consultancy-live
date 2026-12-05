@@ -64,7 +64,8 @@ const QUESTIONS = [
 ];
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const utcParts = (ms) => ({ dateTime: new Date(ms).toISOString().replace("Z", "0000"), timeZone: "UTC" });
+// As in Microsoft's Bookings examples: seven decimal places and a trailing Z.
+const utcParts = (ms) => ({ dateTime: new Date(ms).toISOString().replace("Z", "0000Z"), timeZone: "UTC" });
 const toMs = (t) => Date.parse(`${t.dateTime.slice(0, 19)}Z`);
 
 /**

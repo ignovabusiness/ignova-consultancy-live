@@ -21,6 +21,8 @@ type Setup = {
   /** After the first /slots answer: answer the next ones with this scenario, this late (the times reloaded after slot_taken). */
   slotsAgain?: FakeScenario;
   slotsAgainDelayMs?: number;
+  /** Answer POST /api/book this late. */
+  bookDelayMs?: number;
   /** "missing": the script fails to load; "slow": it arrives after the form's 10-second limit. */
   turnstile?: "pass" | "fail" | "missing" | "slow";
 };
@@ -39,6 +41,7 @@ async function open(page: Page, setup: Setup = {}) {
     if (path === BOOKING_API.slots && setup.slotsDelayMs) await new Promise((r) => setTimeout(r, setup.slotsDelayMs));
     if (again && setup.slotsAgainDelayMs) await new Promise((r) => setTimeout(r, setup.slotsAgainDelayMs));
     if (req.method() === "POST") posts.push(JSON.parse(req.postData() ?? "{}"));
+    if (req.method() === "POST" && setup.bookDelayMs) await new Promise((r) => setTimeout(r, setup.bookDelayMs));
     const res = await createFakeBookingApi(scenario, () => NOW)(new Request(req.url(), { method: req.method(), body: req.postData() ?? undefined }));
     // A request the form gave up on (the timeout test) can no longer be answered.
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() }).catch(() => {});
@@ -331,6 +334,52 @@ test("one polite status region, there from the first render, reads out the times
   await expect(form(page).locator(".times .live")).toHaveText("Checking free times for Thursday 10 December…");
   await expect(status).toHaveText("No free times on Thursday 10 December. Please choose another day.");
   await expect(form(page).locator(".empty-times")).toHaveText("No free times on Thursday 10 December. Please choose another day.");
+});
+
+test("while the questions and times load, the page says so, and never shows the fallback (BUG-304)", async ({ page }) => {
+  await open(page, { slotsDelayMs: 4000 }); // the 3002 harness's "slow" mode
+  const panel = page.locator("aside.hero-panel");
+  await expect(form(page)).toBeVisible();
+  await expect(form(page).locator(".bk-loading .live")).toHaveText("Checking free times…");
+  await expect(page.locator("#bk-status")).toHaveText("Checking free times…");
+  await expect(panel).toContainText("Pick a day and a 30-minute time");
+  await expect(panel).not.toContainText("Online booking opens soon");
+  await expect(panel.locator('.btn[href^="mailto:"]')).toHaveCount(0);
+  // Then the form, with the status region quiet again.
+  await expect(page.getByRole("radiogroup", { name: /^December 2026/ })).toBeVisible({ timeout: 8000 });
+  await expect(page.locator("#bk-status")).toHaveText("");
+  await expect(panel).not.toContainText("Online booking opens soon");
+});
+
+test("Confirm keeps focus while booking, and has it back after \"Please try again.\" (BUG-303)", async ({ page }) => {
+  const { posts } = await open(page, { book: "turnstile_failed", bookDelayMs: 1500 });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  const confirm = form(page).locator("#bk-confirm");
+  await confirm.focus();
+  await page.keyboard.press("Enter");
+  await expect(confirm).toHaveText("Booking…");
+  await expect(confirm).toHaveAttribute("aria-disabled", "true");
+  await expect(confirm).not.toHaveAttribute("disabled"); // aria-disabled only, so focus stays (toBeEnabled counts aria-disabled)
+  await expect.poll(() => focused(page)).toBe("bk-confirm");
+  await expect(page.locator("#bk-status")).toHaveText("Booking…");
+  await page.keyboard.press("Enter"); // a second press while booking sends nothing
+  await expect(form(page).locator(".ts [role=alert]")).toHaveText("Please try again.");
+  await expect(confirm).toHaveText("Confirm booking");
+  await expect(confirm).not.toHaveAttribute("aria-disabled");
+  await expect.poll(() => focused(page)).toBe("bk-confirm");
+  expect(posts).toHaveLength(1);
+});
+
+test("after a check Cloudflare cannot complete, focus is back on Confirm (BUG-303)", async ({ page }) => {
+  await open(page, { turnstile: "fail" });
+  await chooseTime(page);
+  await answer(page);
+  await form(page).getByRole("button", { name: "Continue" }).click();
+  await form(page).locator("#bk-confirm").click();
+  await expect(form(page).locator(".ts [role=alert]")).toHaveText("Please try again.");
+  await expect.poll(() => focused(page)).toBe("bk-confirm");
 });
 
 test("a failed bot check says to try again and resets the check", async ({ page }) => {

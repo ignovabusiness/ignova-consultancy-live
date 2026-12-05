@@ -40,7 +40,8 @@ import { EMAIL_FIELD, KNOWN, NAME_FIELD, W, questionError, questionLabel, sizeTe
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
-type Phase = "fallback" | "form" | "booked";
+/** "loading": the script runs and the questions and times are on their way (BUG-304); the fallback only once a call fails. */
+type Phase = "fallback" | "loading" | "form" | "booked";
 type Step = 1 | 2 | 3;
 /** Where focus goes next: a heading, the error summary, the panel, the chosen (or first open) day, or a field by its id. */
 type Focus = "heading" | "summary" | "done" | "panel" | "day" | { id: string } | null;
@@ -71,8 +72,12 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     if (!SITE_KEY) return;
     let live = true;
     void (async () => {
+      // With the script running, the loading state replaces the server's fallback at once (BUG-304); the fallback
+      // comes back only when a call fails or passes CLIENT_TIMEOUT_MS.
+      setState({ phase: "loading" });
       const [q, s] = await Promise.all([getQuestions(), getSlots(ukToday())]);
-      if (!live || !q.ok || !s.ok) return;
+      if (!live) return;
+      if (!q.ok || !s.ok) return setState({ phase: "fallback" });
       setState({ phase: "form", questions: q.value.questions, days: s.value.days });
     })();
     return () => {
@@ -165,7 +170,7 @@ export function BookingPanel() {
   }
   return (
     <HeroPanel title={W.panelTitle} className="book">
-      {state.phase === "form" ? (
+      {state.phase === "form" || state.phase === "loading" ? (
         <>
           <p className="small">{W.panelText}</p>
           <a
@@ -188,6 +193,9 @@ export function BookingPanel() {
     </HeroPanel>
   );
 }
+
+/** The Confirm button's id: focus comes back to it after "Please try again." (BUG-303). */
+const CONFIRM_ID = "bk-confirm";
 
 /** A field's DOM id. */
 const fid = (id: string) => `bk-${id}`;
@@ -280,6 +288,25 @@ export function BookingSection() {
 
   if (phase === "fallback") return shell("", null);
 
+  if (phase === "loading")
+    return shell(
+      W.checking,
+      <div className="wrap">
+        <Label>{W.eyebrow}</Label>
+        <div className="bk-form bk-loading">
+          <h2 id="bk-h2" tabIndex={-1}>
+            {W.headings[0]}
+          </h2>
+          <p className="small muted live">{W.checking}</p>
+          <div className="slots" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, i) => (
+              <span className="slot skel" key={i} />
+            ))}
+          </div>
+        </div>
+      </div>,
+    );
+
   if (phase === "booked" && booked) {
     const at = new Date(booked.start);
     return shell(
@@ -369,6 +396,7 @@ export function BookingSection() {
       widget.current?.reset();
       setSending(false);
       setTsFailed(true);
+      setFocus({ id: CONFIRM_ID });
       return;
     }
     const answers = Object.fromEntries(questions.map((q) => [q.id, (values[q.id] ?? "").trim()]).filter(([, v]) => v));
@@ -382,7 +410,10 @@ export function BookingSection() {
     }
     widget.current?.reset();
     if (r.error === "failed" || showsFallback(r.error.code)) return fallback();
-    if (r.error.code === "turnstile_failed") return setTsFailed(true);
+    if (r.error.code === "turnstile_failed") {
+      setFocus({ id: CONFIRM_ID });
+      return setTsFailed(true);
+    }
     if (r.error.code === "slot_taken") {
       setStart(null);
       setGone(true);
@@ -401,7 +432,10 @@ export function BookingSection() {
       setGone(true);
       go(1);
       void reloadTimes();
-    } else if (fields.length === 1 && fields[0] === "turnstileToken") setTsFailed(true);
+    } else if (fields.length === 1 && fields[0] === "turnstileToken") {
+      setFocus({ id: CONFIRM_ID });
+      setTsFailed(true);
+    }
     else fallback();
   }
 
@@ -603,12 +637,13 @@ export function BookingSection() {
                     {W.back}
                   </button>
                 )}
+                {/* While booking, Confirm is aria-disabled, never disabled, so focus stays on it (BUG-303); a second press does nothing. */}
                 <button
                   type="submit"
+                  id={step === 3 ? CONFIRM_ID : undefined}
                   className={step === 3 ? "btn primary big" : "btn primary"}
                   data-forward
-                  aria-disabled={(step === 1 && !start) || undefined}
-                  disabled={sending}
+                  aria-disabled={(step === 1 && !start) || sending || undefined}
                 >
                   {step === 3 ? (sending ? W.booking : W.confirm) : W.continue}
                 </button>

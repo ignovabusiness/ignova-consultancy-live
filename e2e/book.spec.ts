@@ -72,7 +72,9 @@ test.describe("with motion", () => {
 });
 
 test("the outline is one h1, then h2s; the statement labels look like labels; the header's Book link is the current page", async ({ page }) => {
-  await page.goto(`${REAL}/book/`);
+  // Settled: the form shows its loading state until /api/book answers (here it is absent, so the fallback) (BUG-304).
+  await page.goto(`${REAL}/book/`, { waitUntil: "networkidle" });
+  await expect(page.locator("#booking")).toBeHidden();
   expect(await page.locator("main :is(h1, h2, h3)").evaluateAll((els) => els.filter((e) => !e.closest(".step-card")).map((e) => `${e.tagName} ${e.textContent}`))).toEqual([
     "H1 A free 30-minute consultation about one of your services or processes",
     "H2 Choose a time",

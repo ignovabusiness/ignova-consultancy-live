@@ -21,6 +21,7 @@ export const W = {
   noTimes: (day: string) => `No free times on ${day}. Please choose another day.`,
   loading: (day: string) => `Checking free times for ${day}…`,
   pickDay: "Choose a day to see its free times.",
+  checking: "Checking free times…",
   continue: "Continue",
   back: "Back",
   chooseTimeFirst: "Choose a time first",

@@ -53,7 +53,9 @@ type Settings = {
 export type Route = "slots" | "questions" | "book";
 export type Outcome = "ok" | "booked" | ErrorCode;
 /** The only thing ever logged: one line per request. */
-export type LogLine = { route: Route; outcome: Outcome; graphStatus: number | null; ms: number };
+/** `stage` names the last step reached (a fixed word, never data): where a failure happened. */
+export type LogLine = { route: Route; outcome: Outcome; graphStatus: number | null; stage: string | null; ms: number };
+type Status = { last: number | null; stage: string | null };
 
 export type Deps = { fetch: typeof fetch; now: () => Date; log: (line: LogLine) => void };
 const defaultDeps = (): Deps => ({ fetch: (...a) => fetch(...a), now: () => new Date(), log: (line) => console.log(JSON.stringify(line)) });
@@ -106,7 +108,7 @@ export function resetCaches() { tokenCache = null; setupCache = null; }
 
 type Service = { id: string; displayName: string; customQuestions: { questionId: string; isRequired: boolean }[] };
 
-async function call(deps: Deps, url: string, init: RequestInit, status: { last: number | null }): Promise<Response> {
+async function call(deps: Deps, url: string, init: RequestInit, status: Status): Promise<Response> {
   let res: Response;
   try {
     res = await deps.fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -117,9 +119,10 @@ async function call(deps: Deps, url: string, init: RequestInit, status: { last: 
   return res;
 }
 
-async function token(s: Settings, deps: Deps, status: { last: number | null }): Promise<string> {
+async function token(s: Settings, deps: Deps, status: Status): Promise<string> {
   const key = `${s.tenant}/${s.clientId}`;
   if (tokenCache && tokenCache.key === key && tokenCache.until > deps.now().getTime()) return tokenCache.token;
+  status.stage = "token";
   const res = await call(deps, `https://login.microsoftonline.com/${encodeURIComponent(s.tenant)}/oauth2/v2.0/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -133,8 +136,9 @@ async function token(s: Settings, deps: Deps, status: { last: number | null }): 
 }
 
 /** A call to the one Bookings business in the settings. `path` is made only of constants and ids Microsoft returned. */
-async function graph<T>(s: Settings, deps: Deps, status: { last: number | null }, path: string, init: RequestInit = {}): Promise<{ status: number; body: T }> {
+async function graph<T>(s: Settings, deps: Deps, status: Status, path: string, init: RequestInit = {}): Promise<{ status: number; body: T }> {
   const bearer = await token(s, deps, status);
+  status.stage = path.split("?")[0].replace(/^\//, "") || "business";
   const url = `${GRAPH}/solutions/bookingBusinesses/${encodeURIComponent(s.business)}${path}`;
   const res = await call(deps, url, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${bearer}`, accept: "application/json" } }, status);
   if (!res.ok) throw new Failure(res.status === 409 ? "slot_taken" : "unavailable", res.status);
@@ -180,7 +184,7 @@ export function questionsFrom(
   return out;
 }
 
-async function setup(s: Settings, deps: Deps, status: { last: number | null }): Promise<SetupData> {
+async function setup(s: Settings, deps: Deps, status: Status): Promise<SetupData> {
   const key = `${s.business}/${s.serviceName ?? ""}`;
   if (setupCache && setupCache.key === key && setupCache.until > deps.now().getTime()) return setupCache.data;
   type Policy = { timeSlotInterval?: string; minimumLeadTime?: string; maximumAdvance?: string };
@@ -188,7 +192,7 @@ async function setup(s: Settings, deps: Deps, status: { last: number | null }): 
   type RawService = Service & { isHiddenFromCustomers?: boolean; defaultDuration?: string; preBuffer?: string; postBuffer?: string; schedulingPolicy?: Policy | null; staffMemberIds?: string[] };
   const services = (await graph<{ value: RawService[] }>(s, deps, status, "/services")).body.value ?? [];
   const named = s.serviceName ? services.filter((x) => x.displayName === s.serviceName) : services.filter((x) => !x.isHiddenFromCustomers);
-  if (named.length !== 1) throw new Failure("unavailable", status.last);
+  if (named.length !== 1) { status.stage = "service"; throw new Failure("unavailable", status.last); }
   const service = named[0];
   const questions = (await graph<{ value: { id: string; displayName?: string; answerInputType?: string; answerOptions?: string[] }[] }>(s, deps, status, "/customQuestions")).body.value ?? [];
   let staffIds = (service.staffMemberIds ?? []).filter(Boolean);
@@ -206,6 +210,7 @@ async function setup(s: Settings, deps: Deps, status: { last: number | null }): 
       advanceMs: durationMs(policy.maximumAdvance ?? "P365D"),
     };
   } catch {
+    status.stage = "rules";
     throw new Failure("unavailable", status.last);
   }
   const data = { service: { id: service.id, displayName: service.displayName, customQuestions: service.customQuestions ?? [] }, questions: questionsFrom(service, questions), rules, staffIds };
@@ -215,18 +220,21 @@ async function setup(s: Settings, deps: Deps, status: { last: number | null }): 
 
 type GraphTime = { dateTime?: string; timeZone?: string };
 /** A Microsoft date and time as milliseconds; UTC and UK time only (the function always asks in UTC). */
-export function graphTime(t: GraphTime | undefined): number {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?$/.exec(t?.dateTime ?? "");
-  if (!m) throw new Failure("unavailable");
+export function graphTime(t: GraphTime | undefined, status?: Status): number {
+  // Microsoft writes these several ways: "2026-12-07T09:00:00", "…00.0000000", "…00.0000000Z", "…00+00:00".
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec((t?.dateTime ?? "").trim());
+  const fail = () => { if (status) status.stage = "times"; return new Failure("unavailable", status?.last ?? null); };
+  if (!m) throw fail();
+  if (m[5]) return Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}${m[5]}`);
   const zone = (t?.timeZone ?? "UTC").trim();
-  if (/^(utc|etc\/utc|gmt|z)$/i.test(zone)) return Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`);
+  if (/^(utc|etc\/utc|gmt|z|coordinated universal time|tzone:\/\/microsoft\/utc|\(utc\) coordinated universal time)$/i.test(zone) || zone === "") return Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`);
   if (/^(gmt standard time|europe\/london)$/i.test(zone)) return ukInstant(m[1], Number(m[2]), Number(m[3])).getTime() + Number(m[4]) * 1000;
-  throw new Failure("unavailable");
+  throw fail();
 }
-const utc = (ms: number) => ({ dateTime: new Date(ms).toISOString().replace("Z", ""), timeZone: "UTC" });
+const utc = (ms: number) => ({ dateTime: new Date(ms).toISOString().slice(0, 19), timeZone: "UTC" });
 
 /** Each staff member's free stretches and appointments over the 14 days from `from`. */
-async function staffTimes(s: Settings, deps: Deps, status: { last: number | null }, data: SetupData, from: string): Promise<StaffTime[]> {
+async function staffTimes(s: Settings, deps: Deps, status: Status, data: SetupData, from: string): Promise<StaffTime[]> {
   const start = ukInstant(from, 0, 0).getTime();
   const end = start + 15 * 86_400_000;
   type Item = { status?: string; startDateTime?: GraphTime; endDateTime?: GraphTime };
@@ -243,13 +251,13 @@ async function staffTimes(s: Settings, deps: Deps, status: { last: number | null
       .filter((a) => a.staffId === id)
       .flatMap((a) => a.availabilityItems ?? [])
       .filter((i) => i.status === "available")
-      .map((i) => ({ start: graphTime(i.startDateTime), end: graphTime(i.endDateTime) }));
+      .map((i) => ({ start: graphTime(i.startDateTime, status), end: graphTime(i.endDateTime, status) }));
     const busy: Period[] = appointments
       .filter((a) => (a.staffMemberIds ?? []).includes(id))
       .map((a) => {
         let pre = 0, post = 0;
         try { pre = durationMs(a.preBuffer ?? "PT0S"); post = durationMs(a.postBuffer ?? "PT0S"); } catch { /* no buffers */ }
-        return { start: graphTime(a.startDateTime) - pre, end: graphTime(a.endDateTime) + post };
+        return { start: graphTime(a.startDateTime, status) - pre, end: graphTime(a.endDateTime, status) + post };
       });
     return { id, free, busy };
   });
@@ -289,16 +297,16 @@ async function capKeys(s: Settings, deps: Deps, email: string, ip: string | null
 
 // ---- The three routes --------------------------------------------------------------------------------------------
 
-async function run(route: Route, deps: Deps, work: (status: { last: number | null }) => Promise<{ status: number; body: unknown; outcome: Outcome }>): Promise<Response> {
+async function run(route: Route, deps: Deps, work: (status: Status) => Promise<{ status: number; body: unknown; outcome: Outcome }>): Promise<Response> {
   const began = Date.now();
-  const status = { last: null as number | null };
+  const status: Status = { last: null, stage: null };
   try {
     const r = await work(status);
-    deps.log({ route, outcome: r.outcome, graphStatus: status.last, ms: Date.now() - began });
+    deps.log({ route, outcome: r.outcome, graphStatus: status.last, stage: status.stage, ms: Date.now() - began });
     return reply(r.status, r.body);
   } catch (e) {
     const f = e instanceof Failure ? e : new Failure("unavailable", status.last);
-    deps.log({ route, outcome: f.code, graphStatus: f.graphStatus ?? status.last, ms: Date.now() - began });
+    deps.log({ route, outcome: f.code, graphStatus: f.graphStatus ?? status.last, stage: status.stage, ms: Date.now() - began });
     return reply(ERROR_STATUS[f.code], f.fields ? { code: f.code, fields: f.fields } : { code: f.code });
   }
 }
@@ -355,7 +363,9 @@ export function handleBook(request: Request, env: Env, deps: Deps = defaultDeps(
     const b = body as BookingRequest;
 
     const ip = request.headers.get("cf-connecting-ip");
+    status.stage = "turnstile";
     if (!(await turnstileOk(s, deps, b.turnstileToken, ip))) throw new Failure("turnstile_failed");
+    status.stage = "caps";
 
     const counters = await capKeys(s, deps, b.email, ip);
     const counts = await Promise.all(counters.map(async (c) => Number((await s.caps.get(c.key)) ?? "0") || 0));

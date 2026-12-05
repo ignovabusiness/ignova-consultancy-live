@@ -122,6 +122,12 @@ describe("the slot rules", () => {
     expect(graphTime({ dateTime: "2027-07-01T09:00:00.0000000", timeZone: "UTC" })).toBe(Date.parse("2027-07-01T09:00:00Z"));
     expect(graphTime({ dateTime: "2027-07-01T10:00:00.0000000", timeZone: "GMT Standard Time" })).toBe(Date.parse("2027-07-01T09:00:00Z"));
     expect(() => graphTime({ dateTime: "2027-07-01T10:00:00", timeZone: "Pacific Standard Time" })).toThrow();
+    // The shapes in Microsoft's Bookings examples: a trailing Z, an offset, and other names for UTC.
+    const nine = Date.parse("2027-07-01T09:00:00Z");
+    expect(graphTime({ dateTime: "2027-07-01T09:00:00.0000000Z", timeZone: "UTC" })).toBe(nine);
+    expect(graphTime({ dateTime: "2027-07-01T10:00:00+01:00", timeZone: "GMT Standard Time" })).toBe(nine);
+    expect(graphTime({ dateTime: "2027-07-01T09:00:00.0000000", timeZone: "tzone://Microsoft/Utc" })).toBe(nine);
+    expect(graphTime({ dateTime: "2027-07-01T09:00:00", timeZone: "Coordinated Universal Time" })).toBe(nine);
   });
 });
 
@@ -199,7 +205,7 @@ describe("making a booking", () => {
     const sent = JSON.parse(create.body);
     expect(sent).toMatchObject({
       serviceId: "svc-1", staffMemberIds: ["staff-1"], isLocationOnline: true, optOutOfCustomerEmail: false, smsNotificationsEnabled: false,
-      startDateTime: { dateTime: "2026-12-10T10:00:00.000", timeZone: "UTC" }, endDateTime: { dateTime: "2026-12-10T10:30:00.000", timeZone: "UTC" },
+      startDateTime: { dateTime: "2026-12-10T10:00:00", timeZone: "UTC" }, endDateTime: { dateTime: "2026-12-10T10:30:00", timeZone: "UTC" },
     });
     expect(sent.customers[0]).toMatchObject({ name: "Robin Testperson", emailAddress: "robin.testperson@example.org" });
     expect(sent.customers[0].customQuestionAnswers.map((a: { questionId: string; answer: string; selectedOptions: string[] }) => [a.questionId, a.answer, a.selectedOptions])).toEqual([
@@ -277,7 +283,8 @@ describe("the safety rules", () => {
     await handleBook(post(booking()), w.env, w.deps);
     await handleBook(post(booking({ email: "bad" })), w.env, w.deps);
     await handleSlots(new Request("https://x/api/book/slots?from=2026-12-07"), w.env, w.deps);
-    expect(w.logs.map((l) => Object.keys(l).sort())).toEqual(Array(3).fill(["graphStatus", "ms", "outcome", "route"]));
+    expect(w.logs.map((l) => Object.keys(l).sort())).toEqual(Array(3).fill(["graphStatus", "ms", "outcome", "route", "stage"]));
+    expect(w.logs.map((l) => l.stage)).toEqual(["appointments", null, "calendarView"]);
     expect(w.logs.map((l) => l.outcome)).toEqual(["booked", "invalid", "ok"]);
     const text = JSON.stringify(w.logs);
     for (const secret of ["Robin", "example.org", "203.0.113.9", SECRET, "graph-token", "teams", "Example Ltd"]) expect(text).not.toContain(secret);
